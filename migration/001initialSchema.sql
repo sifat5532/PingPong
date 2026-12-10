@@ -1,37 +1,12 @@
 -- =====================================================================
 -- PingPong: PostgreSQL schema
--- Requires PostgreSQL 13+ (gen_random_uuid() is built in)
+-- (db_migration is created by migrate.js, not here)
 -- =====================================================================
-
--- ---------------------------------------------------------------------
--- MIGRATION TRACKING
--- ---------------------------------------------------------------------
-CREATE TABLE db_migration (
-    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    version VARCHAR(50) NOT NULL, -- e.g. '0001' or '2026.12.10.01'
-    description VARCHAR(255) NOT NULL,
-    checksum CHAR(64), -- sha256 hex of the migration file, detects edited migrations
-    applied_by VARCHAR(63) NOT NULL DEFAULT current_user,
-    applied_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    execution_time_ms INTEGER,
-    success BOOLEAN NOT NULL DEFAULT TRUE,
-    CONSTRAINT db_migration_version_key UNIQUE (version),
-    CONSTRAINT db_migration_version_not_blank CHECK (char_length(btrim(version)) > 0),
-    CONSTRAINT db_migration_checksum_format CHECK (
-        checksum IS NULL
-        OR checksum ~ '^[0-9a-f]{64}$'
-    ),
-    CONSTRAINT db_migration_exec_time_check CHECK (
-        execution_time_ms IS NULL
-        OR execution_time_ms >= 0
-    )
-);
-
 
 -- ---------------------------------------------------------------------
 -- ACCOUNTS
 -- ---------------------------------------------------------------------
-CREATE TABLE users IF NOT EXISTS (
+CREATE TABLE users (
     id serial PRIMARY KEY,
     email VARCHAR(254) NOT NULL UNIQUE CONSTRAINT chk_user_email CHECK (
         email ~* '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
@@ -44,15 +19,14 @@ CREATE TABLE users IF NOT EXISTS (
     last_seen_at TIMESTAMPTZ,
     settings JSONB NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_users_username ON users (username);
-CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
+-- UNIQUE already creates indexes on username and email, so no extra indexes needed.
 
 CREATE TABLE devices (
     id serial PRIMARY KEY,
-    user_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     device_name VARCHAR(100),
     platform VARCHAR(16) NOT NULL DEFAULT 'android',
     fcm_token VARCHAR(1024), -- NULL on logout
@@ -62,6 +36,8 @@ CREATE TABLE devices (
     public_key VARCHAR(64) NOT NULL, -- libsodium crypto_box public key (32 bytes: base64 = 44 chars, hex = 64)
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_active_at TIMESTAMPTZ,
+    -- needed by composite foreign keys that point at (id, user_id)
+    CONSTRAINT devices_id_user_id_key UNIQUE (id, user_id),
     CONSTRAINT devices_platform_check CHECK (platform IN ('android', 'ios', 'web')),
     CONSTRAINT devices_refresh_expiry_check CHECK (refresh_expires_at > created_at),
     CONSTRAINT devices_revoked_check CHECK (
@@ -71,7 +47,7 @@ CREATE TABLE devices (
     CONSTRAINT devices_fcm_token_not_blank CHECK (
         fcm_token IS NULL
         OR char_length(btrim(fcm_token)) > 0
-    ),
+    )
 );
 
 -- ---------------------------------------------------------------------
@@ -80,10 +56,10 @@ CREATE TABLE devices (
 CREATE TABLE conversations (
     id serial PRIMARY KEY,
     type VARCHAR(10) NOT NULL,
-    direct_key CHAR(73), -- "<smallerUserId>:<largerUserId>" (36 + 1 + 36), direct only
+    direct_key VARCHAR(21), -- "<smallerUserId>:<largerUserId>", direct only
     name VARCHAR(100), -- group only
     picture_url VARCHAR(2048), -- group only
-    created_by UUID REFERENCES users (id) ON DELETE SET NULL, -- group only
+    created_by INTEGER REFERENCES users (id) ON DELETE SET NULL, -- group only
     settings JSONB NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -131,10 +107,12 @@ DECLARE
     c_type varchar(10);
     c_key  text;
 BEGIN
-    SELECT type, direct_key::text INTO c_type, c_key
+    SELECT type, direct_key INTO c_type, c_key
     FROM conversations WHERE id = NEW.conversation_id;
 
-    IF c_type = 'direct' AND position(NEW.user_id::text IN c_key) = 0 THEN
+    IF c_type = 'direct'
+       AND NEW.user_id::text NOT IN (split_part(c_key, ':', 1), split_part(c_key, ':', 2))
+    THEN
         RAISE EXCEPTION 'user % is not a participant of direct conversation %',
             NEW.user_id, NEW.conversation_id
             USING ERRCODE = 'check_violation';
@@ -144,8 +122,8 @@ END;
 $$;
 
 CREATE TRIGGER conversation_members_direct_guard
-BEFORE INSERT OR UPDATE OF user_id,
-conversation_id ON conversation_members FOR EACH ROW
+BEFORE INSERT OR UPDATE OF user_id, conversation_id ON conversation_members
+FOR EACH ROW
 EXECUTE FUNCTION enforce_direct_membership ();
 
 -- A group that still has active members must always have at least one active admin.
@@ -153,7 +131,7 @@ EXECUTE FUNCTION enforce_direct_membership ();
 -- inside one transaction.
 CREATE FUNCTION enforce_group_has_admin () RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    v_conversation_id uuid;
+    v_conversation_id integer;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         v_conversation_id := OLD.conversation_id;
@@ -200,13 +178,7 @@ CREATE TABLE pending_messages (
     -- the sender device must really belong to the sender
     CONSTRAINT pending_messages_sender_device_fk FOREIGN KEY (sender_device_id, sender_id) REFERENCES devices (id, user_id) ON DELETE CASCADE,
     CONSTRAINT pending_messages_type_check CHECK (
-        type IN (
-            'message',
-            'edit',
-            'delete',
-            'reaction',
-            'receipt'
-        )
+        type IN ('message', 'edit', 'delete', 'reaction', 'receipt')
     ),
     CONSTRAINT pending_messages_ciphertext_size CHECK (octet_length(ciphertext) BETWEEN 1 AND 1048576), -- 1 MiB; media goes in media_blobs
     CONSTRAINT pending_messages_expiry_check CHECK (expires_at > created_at),

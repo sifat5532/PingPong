@@ -1,0 +1,1 @@
+// register, login, logout, refresh token, forgot password, reset password
