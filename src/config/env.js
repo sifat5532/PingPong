@@ -5,7 +5,9 @@ const envSchema = z.object({
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     HOST: z.string().nonempty(),
     DATABASE_URL: z.string().url(),
-    JWT_SECRET: z.string().min(32),
+    JWT_SECRET: z.string().min(32), 
+    ACCESS_TOKEN_EXP_SECONDS: z.string() ,
+    REFRESH_TOKEN_EXP_SECONDS: z.string() ,
     NODE_ENV: z.enum(['development', 'production', 'test']),
 });
 
