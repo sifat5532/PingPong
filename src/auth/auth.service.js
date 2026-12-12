@@ -2,7 +2,7 @@ import { env } from '../config/env.js';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
-import * as authRepo from "../repositories/auth.repository.js";
+import * as authRepo from "./auth.repository.js";
 import { withTransaction } from "../db/pool.js";
 import { AppError } from "../errors/AppError.js";
 

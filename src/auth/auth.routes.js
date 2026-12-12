@@ -1,9 +1,9 @@
 // register, login, logout, refresh token, forgot password, reset password
 
 import { Router }   from "express";
-import * as ctrl from "../controllers/auth.controller.js"
+import * as ctrl from "./auth.controller.js"
 import { validate } from "../middlewares/validate.js";
-import * as authSchema from "../schemas/auth.schema.js";
+import * as authSchema from "./auth.schema.js";
 
 const router = Router();
 

@@ -1,5 +1,5 @@
 import express from 'express';
-import authRoutes from "./routes/auth.routes.js";
+import authRoutes from "./auth/auth.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 export const app = express();
 
