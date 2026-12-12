@@ -30,16 +30,13 @@ CREATE TABLE devices (
     device_name VARCHAR(100),
     platform VARCHAR(16) NOT NULL DEFAULT 'android',
     fcm_token VARCHAR(1024), -- NULL on logout
-    refresh_token_hash CHAR(64) NOT NULL, -- SHA-256 of the refresh token, lowercase hex
-    refresh_expires_at TIMESTAMPTZ NOT NULL,
     revoked_at TIMESTAMPTZ,
     public_key VARCHAR(64) NOT NULL, -- libsodium crypto_box public key (32 bytes: base64 = 44 chars, hex = 64)
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    last_active_at TIMESTAMPTZ,
+    last_active_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- needed by composite foreign keys that point at (id, user_id)
     CONSTRAINT devices_id_user_id_key UNIQUE (id, user_id),
     CONSTRAINT devices_platform_check CHECK (platform IN ('android', 'ios', 'web')),
-    CONSTRAINT devices_refresh_expiry_check CHECK (refresh_expires_at > created_at),
     CONSTRAINT devices_revoked_check CHECK (
         revoked_at IS NULL
         OR revoked_at >= created_at
@@ -48,6 +45,16 @@ CREATE TABLE devices (
         fcm_token IS NULL
         OR char_length(btrim(fcm_token)) > 0
     )
+);
+
+CREATE TABLE REFRESH_TOKENS (
+    id serial PRIMARY KEY,
+    device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+    token_hash VARCHAR(64) NOT NULL, -- SHA256 hex
+    refresh_expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT refresh_tokens_expiry_check CHECK (refresh_expires_at > created_at),
+    CONSTRAINT uq_refresh_tokens_device_token UNIQUE (device_id, token_hash)
 );
 
 -- ---------------------------------------------------------------------

@@ -18,29 +18,44 @@ export async function findUserByIdentity({identity}){
       return rows[0] ?? null;
 }
 
-export async function findDeviceByDeviceId_UserId({ user_id , device_id }){
-    const { rows } = await pool.query(
-        `SELECT * FROM devices WHERE  user_id = $1 AND id = $2` ,
-        [user_id , device_id ]
-    );
-      return rows[0] ?? null;
-}
-export async function insertDevice({user_id , device_name , platform , fcm_token ,
-                   refresh_token_hash , refresh_expires_at , public_key }){
-    const { rows } = await pool.query(
-        `INSERT INTO devices(user_id , device_name , platform , fcm_token , refresh_token_hash  , refresh_expires_at , public_key)
-         VALUES($1 , $2 , $3 , $4 , $5 , $6 , $7 ) RETURNING id ,user_id , device_name , platform , fcm_token , refresh_token_hash  , refresh_expires_at , public_key ` ,
-         [user_id , device_name , platform , fcm_token ,
-                   refresh_token_hash , refresh_expires_at , public_key ]
-    );
 
+// Everything below takes a transaction client (`db`).
+export async function lockUser(db, { user_id }) {
+    await db.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [user_id]);
+}
+
+export async function revokeDevicesByFcmToken(db, { fcm_token }) {
+    await db.query(
+        `UPDATE devices SET revoked_at = now(), fcm_token = NULL
+         WHERE fcm_token = $1 AND revoked_at IS NULL`,
+        [fcm_token]
+    );
+}
+
+export async function countLoggedInDevicesByUserId(db, { user_id }) {
+    const { rows } = await db.query(
+        `SELECT COUNT(*) FROM devices WHERE user_id = $1 AND revoked_at IS NULL`,
+        [user_id]
+    );
+    return parseInt(rows[0].count, 10);
+}
+
+export async function insertDevice(db, { user_id, device_name, platform, fcm_token, public_key }) {
+    const { rows } = await db.query(
+        `INSERT INTO devices (user_id, device_name, platform, fcm_token, public_key)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, user_id, fcm_token, public_key`,
+        [user_id, device_name, platform, fcm_token, public_key]
+    );
     return rows[0];
-
 }
-export async function updateRefreshToken({device_id , refresh_token_qhash , refresh_expires_at , fcm_token}){
-    await pool.query(
-         `UPDATE devices SET refresh_token_qhash = $1 , refresh_expires_at = $2 , fcm_token = $3 WHERE id = $4` ,
-         [device_id , refresh_token_qhash , fcm_token , device_id ]
+
+export async function insertRefreshToken(db, { device_id, token_hash, refresh_expires_at }) {
+    const { rows } = await db.query(
+        `INSERT INTO refresh_tokens (device_id, token_hash, refresh_expires_at)
+         VALUES ($1, $2, $3)
+         RETURNING id, device_id, refresh_expires_at`,
+        [device_id, token_hash, refresh_expires_at]
     );
-    
+    return rows[0];
 }
