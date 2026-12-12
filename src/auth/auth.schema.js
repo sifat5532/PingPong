@@ -20,3 +20,7 @@ export const loginSchema = z.object({
     fcm_token: z.string().trim().max(170, "fcm_token size can not be larger than 170"),
     public_key: z.string().trim().max(64, "Public key length should not be larger than 64 characters")
 });
+
+export const refreshTokenSchema = z.object({
+    refresh_token: z.string().trim().min(1, "Refresh token is required").max(512, "Refresh token is too long")
+});

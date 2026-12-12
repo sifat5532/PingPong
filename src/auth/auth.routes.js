@@ -9,6 +9,6 @@ const router = Router();
 
 router.post("/register" , validate(authSchema.registationSchema , "body") , ctrl.register);
 router.post("/login" , validate(authSchema.loginSchema , "body") , ctrl.login);
-
+router.post('/refresh-token', validate(authSchema.refreshTokenSchema , "body") , ctrl.refreshToken);
 
 export default router;

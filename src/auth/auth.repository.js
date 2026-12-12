@@ -1,21 +1,22 @@
-import { pool }  from "../db/pool.js";
+import e from "express";
+import { pool } from "../db/pool.js";
 
-export async function insertUser({ username, name , email, passwordHash }) {
-  const { rows } = await pool.query(
-    `INSERT INTO users (username, name, email, password_hash)
+export async function insertUser({ username, name, email, passwordHash }) {
+    const { rows } = await pool.query(
+        `INSERT INTO users (username, name, email, password_hash)
      VALUES ($1, $2, $3, $4)
      RETURNING id, name, username, email, created_at AS "createdAt"` ,
-    [username, name,  email, passwordHash]
-  );
-  return rows[0];
+        [username, name, email, passwordHash]
+    );
+    return rows[0];
 }
 
-export async function findUserByIdentity({identity}){
+export async function findUserByIdentity({ identity }) {
     const { rows } = await pool.query(
-        `SELECT * FROM USERS WHERE username = $1 OR email = $1` ,
+        `SELECT * FROM USERS WHERE username = $1 OR email = $1`,
         [identity]
     );
-      return rows[0] ?? null;
+    return rows[0] ?? null;
 }
 
 
@@ -58,4 +59,36 @@ export async function insertRefreshToken(db, { device_id, token_hash, refresh_ex
         [device_id, token_hash, refresh_expires_at]
     );
     return rows[0];
+}
+
+export async function findRefreshTokenByHash(db, { token_hash }) {
+    const { rows } = await db.query(
+        `SELECT r.*, d.user_id, d.revoked_at
+         FROM refresh_tokens r
+         JOIN devices d ON d.id = r.device_id
+         WHERE r.token_hash = $1
+         FOR UPDATE OF r`,
+        [token_hash]
+    );
+    return rows[0] ?? null;
+}
+
+export async function revokeDeviceById(db, { device_id }) {
+    const { rowCount } = await db.query(
+        `UPDATE devices
+         SET revoked_at = now(), fcm_token = NULL
+         WHERE id = $1 AND revoked_at IS NULL`,
+        [device_id]
+    );
+    return rowCount > 0;
+}
+
+export async function markRefreshTokenAsUsed(db, { token_hash, used_at }) {
+    const { rowCount } = await db.query(
+        `UPDATE refresh_tokens
+         SET token_used_at = $1
+         WHERE token_hash = $2 AND token_used_at IS NULL`,
+        [used_at, token_hash]
+    );
+    return rowCount > 0;
 }

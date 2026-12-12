@@ -34,9 +34,9 @@ export async function register({ username, name, email, password }) {
     // Check if username or email already exists
     const existingUser = await authRepo.findUserByIdentity({ identity: username }) || await authRepo.findUserByIdentity({ identity: email });
     if (existingUser) {
-        if(existingUser.username === username) {
+        if (existingUser.username === username) {
             throw new AppError(400, "Username already taken. Please choose a different username.");
-        }else if(existingUser.email === email) {
+        } else if (existingUser.email === email) {
             throw new AppError(400, "Cannot Complete the registration. Please try again later.");
         }
     }
@@ -84,5 +84,42 @@ export async function login({ identity, password, device_name, platform, fcm_tok
         username: user.username,
         user_name: user.name,
         user_profile_picture: user.profile_pic_url,
+    };
+}
+
+export async function refreshToken({ refresh_token }) {
+    const refresh_token_hash = hashToken(refresh_token);
+
+    const result = await withTransaction(async (db) => {
+        const rec = await authRepo.findRefreshTokenByHash(db, { token_hash: refresh_token_hash });
+        if (!rec) throw new AppError(401, "Invalid refresh token");
+        if (rec.refresh_expires_at < new Date()) throw new AppError(401, "Refresh token expired");
+        if (rec.revoked_at) throw new AppError(401, "Logged out from this device earlier. Please login again.");
+
+        if (rec.token_used_at) {
+            await authRepo.revokeDeviceById(db, { device_id: rec.device_id });
+            return { reuseDetected: true };
+        }
+
+        const marked = await authRepo.markRefreshTokenAsUsed(db, { token_hash: refresh_token_hash, used_at: new Date() });
+        if (!marked) throw new AppError(409, "Refresh token already used");
+
+        const newRefreshToken = createRefreshToken();
+        await authRepo.insertRefreshToken(db, {
+            device_id: rec.device_id,
+            token_hash: hashToken(newRefreshToken),
+            refresh_expires_at: new Date(Date.now() + REFRESH_TOKEN_EXP_SECONDS * 1000),
+        });
+        return { newRefreshToken, device_id: rec.device_id, user_id: rec.user_id };
+    });
+
+    if (result.reuseDetected) {
+        throw new AppError(401, "Refresh token reuse detected. You have been logged out from this device.");
+    }
+
+    return {
+        accessToken: createAccessToken({ device_id: result.device_id, user_id: result.user_id }),
+        accessTokenExpiresInSeconds: ACCESS_TOKEN_EXP_SECONDS,
+        refreshToken: result.newRefreshToken,
     };
 }

@@ -52,6 +52,7 @@ CREATE TABLE REFRESH_TOKENS (
     device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
     token_hash VARCHAR(64) NOT NULL, -- SHA256 hex
     refresh_expires_at TIMESTAMPTZ NOT NULL,
+    token_used_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT refresh_tokens_expiry_check CHECK (refresh_expires_at > created_at),
     CONSTRAINT uq_refresh_tokens_device_token UNIQUE (device_id, token_hash)
