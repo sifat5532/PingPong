@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const registationSchema = z.object({
+export const registrationSchema = z.object({
     username: z.string().trim().min(1, "Username is required").max(50, "Username must be at most 50 characters").regex(
         /^[a-z][a-z0-9_]{0,49}$/,
         "Must start with a lowercase letter and contain only lowercase letters, digits, or underscores"

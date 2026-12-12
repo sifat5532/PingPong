@@ -29,13 +29,12 @@ CREATE TABLE devices (
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     device_name VARCHAR(100),
     platform VARCHAR(16) NOT NULL DEFAULT 'android',
-    fcm_token VARCHAR(1024), -- NULL on logout
+    fcm_token VARCHAR(1024), -- NULL on logout   
     revoked_at TIMESTAMPTZ,
     public_key VARCHAR(64) NOT NULL, -- libsodium crypto_box public key (32 bytes: base64 = 44 chars, hex = 64)
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    last_active_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    -- needed by composite foreign keys that point at (id, user_id)
-    CONSTRAINT devices_id_user_id_key UNIQUE (id, user_id),
+    last_active_at TIMESTAMPTZ NOT NULL DEFAULT now(), 
+    CONSTRAINT devices_uq_fcm_token UNIQUE (fcm_token) ,
     CONSTRAINT devices_platform_check CHECK (platform IN ('android', 'ios', 'web')),
     CONSTRAINT devices_revoked_check CHECK (
         revoked_at IS NULL
@@ -89,7 +88,19 @@ CREATE TABLE conversations (
             AND name = btrim(name)
             AND char_length(name) >= 1
         )
+    ) ,
+    CONSTRAINT conversations_direct_key_format_check CHECK (
+    direct_key IS NULL
+    OR (
+        direct_key ~ '^[1-9][0-9]*:[1-9][0-9]*$'
+        AND CASE
+            WHEN direct_key ~ '^[1-9][0-9]*:[1-9][0-9]*$'
+            THEN split_part(direct_key, ':', 1)::bigint
+               < split_part(direct_key, ':', 2)::bigint
+            ELSE false
+        END
     )
+)
 );
 
 CREATE TABLE conversation_members (
@@ -176,15 +187,14 @@ CREATE TABLE pending_messages (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     event_id UUID NOT NULL, -- unique per envelope
     conversation_id INTEGER NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
-    sender_id INTEGER NOT NULL,
-    sender_device_id INTEGER NOT NULL,
+    sender_device_id INTEGER NOT NULL,  
     recipient_device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
     type VARCHAR(16) NOT NULL,
     ciphertext bytea NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ NOT NULL,
     -- the sender device must really belong to the sender
-    CONSTRAINT pending_messages_sender_device_fk FOREIGN KEY (sender_device_id, sender_id) REFERENCES devices (id, user_id) ON DELETE CASCADE,
+    CONSTRAINT pending_messages_sender_device_fk FOREIGN KEY (sender_device_id) REFERENCES devices (id) ON DELETE CASCADE,  
     CONSTRAINT pending_messages_type_check CHECK (
         type IN ('message', 'edit', 'delete', 'reaction', 'receipt')
     ),

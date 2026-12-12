@@ -5,6 +5,6 @@ export function errorHandler(err, req, res, next) {
     return res.status(err.status).json({ success: false, error: { message: err.message, details: err.details } });
   }
   
-  console.error(err);
+  console.log(err);
   res.status(500).json({ success: false, error: { message: "Internal server error" } });
 }
