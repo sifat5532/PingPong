@@ -17,6 +17,6 @@ export async function refreshToken(req, res) {
 }
 
 export async function logout(req, res) {
-    await authService.logout(req.validated.body);
+    await authService.logout(req.validated.body , req);
     res.status(200).json({ success: true, data: {message: 'logged out'} });
 }

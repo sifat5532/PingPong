@@ -125,18 +125,16 @@ export async function refreshToken({ refresh_token }) {
 }
 
 
-export async function logout({ refresh_token }) {
+export async function logout({ refresh_token } , req ) {
     const refresh_token_hash = hashToken(refresh_token);
 
    await withTransaction(async (db) => {
         const rec = await authRepo.findRefreshTokenByHash(db, { token_hash: refresh_token_hash });
         if (!rec) throw new AppError(401, "Invalid refresh token");
+        if(req.loggedInUser.user_id != rec.user_id) throw new AppError(401, "Your are not allowed to logout from this device");
         if (rec.refresh_expires_at < new Date()) throw new AppError(401, "Refresh token expired");
         if (rec.revoked_at) throw new AppError(401, "Logged out from this device earlier. Please login again.");
 
          return await authRepo.revokeDeviceById(db, { device_id: rec.device_id });
     });
 }
-
-
-export default jwt;

@@ -1,7 +1,7 @@
 import { env } from '../config/env.js';
-const JWT_ACCESS_SECRET = env.JWT_SECRET;
-import  jwt from "./auth.service.js";
+import jwt from 'jsonwebtoken';
 
+const JWT_ACCESS_SECRET = env.JWT_SECRET;
 export const requireAuth = (req, res, next) => {
     const authHeader = req.headers.authorization || '';
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
