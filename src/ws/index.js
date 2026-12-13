@@ -30,8 +30,11 @@ export function createWebSocketServer(server) {
     wss.on('connection', (socket) => {
         addSocketWithDevice(socket);
 
-        // pong part
+        // socket specific properties
         socket.isAlive = true;
+        socket.openedConversationId = -1; // -1 means no conversation is opened. And only one conversation can be opened at a time per socket.
+
+        // pong part
         socket.on('pong', () => { socket.isAlive = true; });
 
         socket.on('message', (raw) => {

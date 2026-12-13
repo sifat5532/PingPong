@@ -1,5 +1,6 @@
 import { registerHandler } from '../ws/ws.router.js';
 import { pendingMessageSchema } from './chat.schema.js';
+import { conversationOpenOrExitSchema } from './chat.schema.js';
 import * as chatService from './chat.service.js';
 
 registerHandler('message:send', {
@@ -8,3 +9,11 @@ registerHandler('message:send', {
         return chatService.sendMessage();
     }
 });
+
+registerHandler('conversation:openOrExit', {
+    schema: conversationOpenOrExitSchema,
+    handler: async (socket, data) =>{
+        return await chatService.conversationOpenOrExit(socket, data);
+    }
+});
+

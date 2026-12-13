@@ -17,3 +17,19 @@ export const pendingMessageSchema = z.object({
         })
     ).min(1),
 });
+
+export const conversationOpenOrExitSchema = z
+    .object({
+        conversation_id: z.number().int().positive(),
+        action: z.enum(['open', 'exit']),
+        last_message_seq_num: z.number().int().nonnegative().optional(),
+    })
+    .superRefine((data, ctx) => {
+        if (data.action === 'open' && data.last_message_seq_num === undefined) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['last_message_seq_num'],
+                message: 'last_message_seq_num is required when action is "open"',
+            });
+        }
+    });
