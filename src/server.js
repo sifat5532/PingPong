@@ -2,8 +2,11 @@ import { app } from './app.js';
 import { env } from './config/env.js';
 import http from 'http';
 import os from 'os';
+import { createWebSocketServer } from './ws/index.js';
 
 const server = http.createServer(app);
+createWebSocketServer(server);
+
 const PORT = env.PORT;
 const HOST = env.HOST;
 

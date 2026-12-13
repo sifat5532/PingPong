@@ -92,3 +92,12 @@ export async function markRefreshTokenAsUsed(db, { token_hash, used_at }) {
     );
     return rowCount > 0;
 }
+
+export async function findActiveDevice({ device_id, user_id }) {
+    const { rows } = await pool.query(
+        `SELECT id, user_id FROM devices
+         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+        [device_id, user_id]
+    );
+    return rows[0] ?? null;
+}

@@ -70,6 +70,7 @@ CREATE TABLE conversations (
     settings JSONB NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seq BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT conversations_type_check CHECK (type IN ('direct', 'group')),
     CONSTRAINT conversations_direct_key_key UNIQUE (direct_key),
     -- direct: needs a key and has no group fields. group: needs a name and has no key.
@@ -189,22 +190,30 @@ CREATE TABLE pending_messages (
     conversation_id INTEGER NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
     sender_device_id INTEGER NOT NULL,  
     recipient_device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
-    type VARCHAR(16) NOT NULL,
     ciphertext bytea NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ NOT NULL,
+    conversation_seq BIGINT NOT NULL CONSTRAINT pending_messages_conversation_seq_check CHECK (conversation_seq >= 0),
     -- the sender device must really belong to the sender
     CONSTRAINT pending_messages_sender_device_fk FOREIGN KEY (sender_device_id) REFERENCES devices (id) ON DELETE CASCADE,  
-    CONSTRAINT pending_messages_type_check CHECK (
-        type IN ('message', 'edit', 'delete', 'reaction', 'receipt')
-    ),
     CONSTRAINT pending_messages_ciphertext_size CHECK (octet_length(ciphertext) BETWEEN 1 AND 1048576), -- 1 MiB; media goes in media_blobs
     CONSTRAINT pending_messages_expiry_check CHECK (expires_at > created_at),
-    CONSTRAINT pending_messages_event_recipient_key UNIQUE (event_id, recipient_device_id)
+    CONSTRAINT pending_messages_event_recipient_key UNIQUE (sender_device_id, event_id, recipient_device_id)
 );
 
 CREATE INDEX pending_messages_recipient_idx ON pending_messages (recipient_device_id, id);
 CREATE INDEX pending_messages_expires_at_idx ON pending_messages (expires_at);
+
+
+CREATE TABLE blocks (
+    blocker_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    blocked_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT blocks_pkey PRIMARY KEY (blocker_id, blocked_id),
+    CONSTRAINT blocks_no_self_block CHECK (blocker_id <> blocked_id)
+);
+
+CREATE INDEX blocks_blocked_id_idx ON blocks (blocked_id);
 
 -- Deliberately NOT indexed: conversation_id, sender_id, sender_device_id.
 -- The table is small and short-lived and cascades from those parents are rare,
@@ -373,15 +382,3 @@ CREATE INDEX pending_messages_expires_at_idx ON pending_messages (expires_at);
 -- CREATE INDEX calls_ringing_idx ON calls (started_at)
 -- WHERE
 --     status = 'ringing';
-
-
--- CREATE TABLE blocks (
---     blocker_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
---     blocked_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
---     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
---     CONSTRAINT blocks_pkey PRIMARY KEY (blocker_id, blocked_id),
---     CONSTRAINT blocks_no_self_block CHECK (blocker_id <> blocked_id)
--- );
-
-
--- CREATE INDEX blocks_blocked_id_idx ON blocks (blocked_id);
