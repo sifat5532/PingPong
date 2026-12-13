@@ -1,6 +1,12 @@
 import { WebSocketServer } from 'ws';
 import { authenticateUpgrade } from './ws.auth.js';
+import { addSocketWithDevice }  from './connection.manager.js';
+import { removeSocketWithDevice } from './connection.manager.js';
+import { routeMessage } from './ws.router.js';
+import './handler.js'; // registers all *.ws.js event handlers
 
+
+const HEARTBEAT_INTERVAL_SECONDS = 30;
 
 export function createWebSocketServer(server) {
     const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
@@ -21,9 +27,38 @@ export function createWebSocketServer(server) {
         }
     });
 
-    wss.on('connection', (ws) => {
-        console.log('New WebSocket connection', ws.session);
+    wss.on('connection', (socket) => {
+        addSocketWithDevice(socket);
+
+        // pong part
+        socket.isAlive = true;
+        socket.on('pong', () => { socket.isAlive = true; });
+
+        socket.on('message', (raw) => {
+            let message;
+            try {
+                message = JSON.parse(raw.toString());
+            } catch {
+                return socket.send(JSON.stringify({ success: false, data: { error: 'Invalid JSON' } }));
+            }
+            routeMessage(socket, message);
+        });
+
+        socket.on('error', (err) => console.error('WS error:', err.message));
+        socket.on('close', () => removeSocketWithDevice(socket));
     });
+
+    const interval = setInterval(() =>{
+        wss.clients.forEach((socket) =>{
+            if(socket.isAlive === false){
+                removeSocketWithDevice(socket);
+                return socket.terminate();
+            }
+
+            socket.isAlive = false;
+            socket.ping();
+        })
+    }, HEARTBEAT_INTERVAL_SECONDS * 1000);
 
     return wss;
 }

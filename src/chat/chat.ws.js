@@ -1,0 +1,10 @@
+import { registerHandler } from '../ws/ws.router.js';
+import { pendingMessageSchema } from './chat.schema.js';
+import * as chatService from './chat.service.js';
+
+registerHandler('message:send', {
+    schema: pendingMessageSchema,
+    handler: async (socket, data) =>{
+        return chatService.sendMessage();
+    }
+});
