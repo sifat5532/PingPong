@@ -21,7 +21,7 @@ function sendTriggerToParticipants(socket, conversation_id, action) {
 }
 
 export async function handleTypingIndicator(socket, {conversation_id, action}) {
-    const user_id = socket.user_id;
+    const user_id = socket.session.user_id;
     if(socket.openedConversation.id !== conversation_id) {
         return { action, success: false, message: 'You are not in this conversation' };
     }else if(socket.openedConversation.id === conversation_id){
