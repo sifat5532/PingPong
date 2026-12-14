@@ -9,8 +9,8 @@ export function registerHandler(event, { schema, handler }) {
 
 // called by the WebSocket server when a message is received
 export async function routeMessage(socket, message) {
-    const { event, event_id, data } = message ?? {};
-    const reply = (success, body) => socket.send(JSON.stringify({ success, event, event_id, data: body }));
+    const { type, event, event_id, data } = message ?? {}; // type is either 'request' or 'response'. We only handle requests here, responses are handled by the client. but when we reply using the function below, we send the type as response;
+    const reply = (success, body) => socket.send(JSON.stringify({ type: "response", success, event, event_id, data: body }));
 
     try {
         const entry = handlers.get(event);

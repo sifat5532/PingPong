@@ -4,6 +4,7 @@ import { addSocketWithDevice }  from './connection.manager.js';
 import { removeSocketWithDevice } from './connection.manager.js';
 import { routeMessage } from './ws.router.js';
 import './handler.js'; // registers all *.ws.js event handlers
+import { updateDeviceLastSeen } from '../realtime/realtime.service.js';
 
 
 const HEARTBEAT_INTERVAL_SECONDS = 30;
@@ -32,7 +33,11 @@ export function createWebSocketServer(server) {
 
         // socket specific properties
         socket.isAlive = true;
-        socket.openedConversationId = -1; // -1 means no conversation is opened. And only one conversation can be opened at a time per socket.
+        socket.openedConversation = {};
+        socket.openedConversation.id = -1 // -1 means no conversation is opened. And only one conversation can be opened at a time per socket.
+        socket.openedConversation.participants = []; // array of user_ids of participants in the opened conversation. used for sending typing indicator and other notifications to the participants of the opened conversation.
+
+        socket.isTyping = false; // true if a conversation is open and user is typing, false otherwise
 
         // pong part
         socket.on('pong', () => { socket.isAlive = true; });
@@ -48,13 +53,15 @@ export function createWebSocketServer(server) {
         });
 
         socket.on('error', (err) => console.error('WS error:', err.message));
-        socket.on('close', () => removeSocketWithDevice(socket));
+        socket.on('close', async () => {
+            removeSocketWithDevice(socket);
+            await updateDeviceLastSeen(socket.session.device_id);
+        });
     });
 
     const interval = setInterval(() =>{
         wss.clients.forEach((socket) =>{
             if(socket.isAlive === false){
-                removeSocketWithDevice(socket);
                 return socket.terminate();
             }
 

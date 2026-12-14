@@ -21,3 +21,12 @@ export async function IsLastMessageSeqCorrect(user_id, conversation_id, last_mes
     const current_last_message_seq_num = rows[0].last_message_seq_num;
     return current_last_message_seq_num >= last_message_seq_num;
 }
+
+export async function getParticipantsOfConversation(conversation_id) {
+    const { rows } = await pool.query(
+        `SELECT user_id FROM conversation_members
+         WHERE conversation_id = $1`,
+        [conversation_id]
+    );
+    return rows.map(row => row.user_id);
+}
