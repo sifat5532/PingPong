@@ -1,6 +1,10 @@
 import { success } from 'zod';
 import * as realTimeRepo from './realtime.repository.js';
-import { getSocketsByUserId } from '../ws/connection.manager.js';
+import { getSockets, getSocketsByUserId , isUserOnline} from '../ws/connection.manager.js';
+
+
+const OFFLINE_GRACE_MS = 5000;
+const offlineTimers = new Map();
 
 export async function updateDeviceLastSeen(deviceId) {
     await realTimeRepo.updateDeviceLastSeen(deviceId);
@@ -29,3 +33,57 @@ export async function handleTypingIndicator(socket, {conversation_id, action}) {
         return { action, success: true, message: `Typing indicator ${action} sent to participants` };
     }
 };
+
+export async function getPresence(user_id){
+    const  row  = await realTimeRepo.findPresence(user_id);
+    if(!row)   return null;
+    const online = isUserOnline(user_id) || offlineTimers.has(user_id);
+    return {
+        user_id: user_id ,
+        online ,
+        last_seen_at: online || row.hidden ? null : row.last_seen_at,
+    }
+}
+
+function braoadcast(user_id , data){
+    const msg = JSON.stringify({
+        type:'event' ,
+        event: 'presence:update',
+        data:{user_id: user_id,...data}
+    });
+    for(const s of getSockets()){
+        if(
+            s.readyState === 1 &&
+            s.session.user_id !== user_id && 
+            s.openedConversation.participants.includes(user_id)
+        ){
+            s.send(msg);
+        }
+    }
+}
+export function userConnected(user_id){
+ const timer = offlineTimers.get(user_id);
+ if(timer){
+    clearTimeout(timer);
+    offlineTimers.delete(user_id);
+    return ;
+ }
+ braoadcast(user_id , {online: true});
+}
+
+export function userDisconnected(user_id){
+    if(isUserOnline(user_id))  return ;
+    if(offlineTimers.has(user_id))   return;
+    
+    offlineTimers.set(user_id , setTimeout(async()=>{
+        offlineTimers.delete(user_id);
+        if(isUserOnline(user_id))  return ;
+        try{
+            const { last_seen_at , hidden } = await realTimeRepo.updateUserLastSeen(user_id);
+            braoadcast(user_id , {online: false , last_seen_at: hidden ? null : last_seen_at});
+        }
+        catch(err){
+           console.error("Error updating user last seen:", err);
+        }
+    } , OFFLINE_GRACE_MS ));
+}

@@ -1,6 +1,7 @@
 import { IsUserMemberOfConversation } from '../chat/chat.repository.js';
 import { IsLastMessageSeqCorrect } from '../chat/chat.repository.js';
 import { getParticipantsOfConversation } from '../chat/chat.repository.js';
+import { getPresence } from '../realtime/realtime.service.js';
 
 export async function sendMessage() {
     console.log('sendMessage called');
@@ -9,7 +10,6 @@ export async function sendMessage() {
 export async function conversationOpenOrExit(socket, data) {
     const { conversation_id, action } = data;
     if (action === 'open') {
-        socket.openedConversation.id = conversation_id;
         // When a Conversation is opened, mark all messages as read for the user in that conversation
         if (await IsUserMemberOfConversation(socket.session.user_id, conversation_id)) {
             if (await IsLastMessageSeqCorrect(socket.session.user_id, conversation_id, data.last_message_seq_num)) {
@@ -18,12 +18,15 @@ export async function conversationOpenOrExit(socket, data) {
 
                 // Update the participants of the opened conversation for this socket
                 socket.openedConversation.participants = await getParticipantsOfConversation(conversation_id);
+                socket.openedConversation.id = conversation_id;
                 // deleting the current user from the participants list as we don't need to send typing indicator to the user who opened the conversation
                 socket.openedConversation.participants = socket.openedConversation.participants.filter(user_id => user_id !== socket.session.user_id);
+                const participants = socket.openedConversation.participants;
+                const presence = participants.length === 1 ? await getPresence(participants[0]) : null;
                 // send ack to the client that the conversation is opened successfully
-                return { opened: true, message: 'Opened conversation', conversation_id };
+                return { opened: true, message: 'Opened conversation', conversation_id , presence };
             } else {
-                return { opened: false, message: 'Last message sequence number is incorrect', conversation_id };
+                return { opened: false, message: 'Last message sequence number is incorrect', conversation_id  };
             }
         } else {
             return { opened: false, message: 'User is not a member of the conversation', conversation_id };

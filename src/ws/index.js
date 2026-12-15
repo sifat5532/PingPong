@@ -4,7 +4,7 @@ import { addSocketWithDevice }  from './connection.manager.js';
 import { removeSocketWithDevice } from './connection.manager.js';
 import { routeMessage } from './ws.router.js';
 import './handler.js'; // registers all *.ws.js event handlers
-import { updateDeviceLastSeen } from '../realtime/realtime.service.js';
+import { updateDeviceLastSeen , userConnected , userDisconnected} from '../realtime/realtime.service.js';
 
 
 const HEARTBEAT_INTERVAL_SECONDS = 30;
@@ -30,6 +30,7 @@ export function createWebSocketServer(server) {
 
     wss.on('connection', (socket) => {
         addSocketWithDevice(socket);
+        userConnected(socket.session.user_id);
 
         // socket specific properties
         socket.isAlive = true;
@@ -55,6 +56,7 @@ export function createWebSocketServer(server) {
         socket.on('error', (err) => console.error('WS error:', err.message));
         socket.on('close', async () => {
             removeSocketWithDevice(socket);
+            userDisconnected(socket.session.user_id);
             await updateDeviceLastSeen(socket.session.device_id);
         });
     });

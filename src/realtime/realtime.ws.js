@@ -1,6 +1,7 @@
 import { registerHandler } from '../ws/ws.router.js';
 import * as realTimeService from './realtime.service.js';
-import { typingSchema } from './realtime.schema.js';
+import { typingSchema  } from './realtime.schema.js';
+
 
 registerHandler('typing:startOrEnd', {
     schema: typingSchema,
@@ -8,5 +9,4 @@ registerHandler('typing:startOrEnd', {
         return realTimeService.handleTypingIndicator(socket, data);
     }
 });
-
 

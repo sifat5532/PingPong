@@ -29,3 +29,10 @@ export function removeSocketWithDevice(socket) {
 export function getSocketsByUserId(user_id) {
   return socketsById.get(user_id);
 }
+
+export function isUserOnline(user_id){
+  return socketsById.has(user_id);
+}
+export function getSockets(){
+  return socketsByDevice.values();
+}
