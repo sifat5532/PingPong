@@ -1,7 +1,7 @@
 import { success } from 'zod';
 import * as realTimeRepo from './realtime.repository.js';
 import { getSockets, getSocketsByUserId , isUserOnline} from '../ws/connection.manager.js';
-
+import {  getSocketsOfOpenedConvoByOtherUserUserId } from '../chat/chat.service.js';
 
 const OFFLINE_GRACE_MS = 5000;
 const offlineTimers = new Map();
@@ -51,7 +51,8 @@ function braoadcast(user_id , data){
         event: 'presence:update',
         data:{user_id: user_id,...data}
     });
-    for(const s of getSockets()){
+    const sockets =  getSocketsOfOpenedConvoByOtherUserUserId(user_id);
+    for(const s of sockets){
         if(
             s.readyState === 1 &&
             s.session.user_id !== user_id && 
@@ -66,7 +67,7 @@ export function userConnected(user_id){
  if(timer){
     clearTimeout(timer);
     offlineTimers.delete(user_id);
-    return ;
+   
  }
  braoadcast(user_id , {online: true});
 }

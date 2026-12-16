@@ -8,6 +8,8 @@ import { sendWithAck } from '../ws/ack.js';
 import { withTransaction } from '../db/pool.js';
 import { pool } from '../db/pool.js';
 
+const socketsOfOpenedConvoByOtherUserUserId = new Map();
+
 export async function sendMessage(socket, data) {
     if (!socket.openedConversation || socket.openedConversation.id === -1 || socket.openedConversation.id !== data.conversation_id) {
         return { sent: false, message: 'User has not opened the conversation', conversation_id: data.conversation_id };
@@ -99,6 +101,14 @@ export async function conversationOpenOrExit(socket, data) {
                 socket.openedConversation.participants = socket.openedConversation.participants.filter(user_id => user_id !== socket.session.user_id);
                 const participants = socket.openedConversation.participants;
                 const presence = participants.length === 1 ? await getPresence(participants[0]) : null;
+                if (participants.length === 1) {
+                    let sockets = socketsOfOpenedConvoByOtherUserUserId.get(participants[0]);
+                    if (!sockets) {
+                        sockets = new Set();
+                        socketsOfOpenedConvoByOtherUserUserId.set(participants[0], sockets);
+                    }
+                    sockets.add(socket);
+                }
                 // send ack to the client that the conversation is opened successfully
                 return { opened: true, message: 'Opened conversation', conversation_id, presence };
             } else {
@@ -108,10 +118,24 @@ export async function conversationOpenOrExit(socket, data) {
             return { opened: false, message: 'User is not a member of the conversation', conversation_id };
         }
     } else if (action === 'exit') {
+         const participants = socket.openedConversation.participants;
+        if (participants.length === 1) {
+            let sockets = socketsOfOpenedConvoByOtherUserUserId.get(participants[0]);
+            if (sockets) {
+                sockets.delete(socket);
+                if (sockets.size === 0) {
+                    socketsOfOpenedConvoByOtherUserUserId.delete(participants[0]);
+                }
+            }
+        }
         // Add logic to handle exiting the conversation
         socket.openedConversation.id = -1;
         socket.openedConversation.participants = [];
         socket.isTyping = false; // Reset typing status when exiting the conversation
         return { exited: true, message: 'Exited conversation', conversation_id };
     }
+}
+
+export function getSocketsOfOpenedConvoByOtherUserUserId(user_id) {   
+    return socketsOfOpenedConvoByOtherUserUserId.get(user_id) ?? new Set();
 }
