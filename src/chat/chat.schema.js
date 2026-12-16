@@ -4,7 +4,6 @@ export const pendingMessageSchema = z.object({
     event_id: z.string().uuid(),
     conversation_id: z.number().int().positive(),
     created_at: z.coerce.date().optional(),
-    sender_device_id: z.number().int().positive(),
     recipients: z.array(
         z.object({
             recipient_device_id: z.number().int().positive(),

@@ -1,4 +1,5 @@
 import { AppError } from '../errors/AppError.js';
+import { handleAck } from './ack.js';
 
 const handlers = new Map(); // 'message:send' => { schema, handler }
 
@@ -9,11 +10,15 @@ export function registerHandler(event, { schema, handler }) {
 
 // called by the WebSocket server when a message is received
 export async function routeMessage(socket, message) {
-    const { type, event, event_id, data } = message ?? {}; // type is either 'request' or 'response'. We only handle requests here, responses are handled by the client. but when we reply using the function below, we send the type as response;
+    const reply = (success, body) => socket.send(JSON.stringify({ type: "response", success, event, ack_id, data: body }));
+
+    if (message?.type === 'ack') return handleAck(message.ack_id);   // <-- new
+
+    const { type, event, ack_id, data } = message ?? {}; // type is either 'request' or 'response'. We only handle requests here, responses are handled by the client. but when we reply using the function below, we send the type as response;
+
     if (type !== 'request') {
-    return reply(false, { error: "Message 'type' must be 'request'" });
-     }
-    const reply = (success, body) => socket.send(JSON.stringify({ type: "response", success, event, event_id, data: body }));
+        return reply(false, { error: "Message 'type' must be 'request'" });
+    }
 
     try {
         const entry = handlers.get(event);

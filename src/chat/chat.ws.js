@@ -6,7 +6,7 @@ import * as chatService from './chat.service.js';
 registerHandler('message:send', {
     schema: pendingMessageSchema,
     handler: async (socket, data) =>{
-        return chatService.sendMessage();
+        return chatService.sendMessage(socket, data);
     }
 });
 

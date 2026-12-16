@@ -2,9 +2,85 @@ import { IsUserMemberOfConversation } from '../chat/chat.repository.js';
 import { IsLastMessageSeqCorrect } from '../chat/chat.repository.js';
 import { getParticipantsOfConversation } from '../chat/chat.repository.js';
 import { getPresence } from '../realtime/realtime.service.js';
+import * as chatRepo from './chat.repository.js';
+import { getSocketByDeviceId } from '../ws/connection.manager.js';
+import { sendWithAck } from '../ws/ack.js';
+import { withTransaction } from '../db/pool.js';
+import { pool } from '../db/pool.js';
 
-export async function sendMessage() {
-    console.log('sendMessage called');
+export async function sendMessage(socket, data) {
+    if (!socket.openedConversation || socket.openedConversation.id === -1 || socket.openedConversation.id !== data.conversation_id) {
+        return { sent: false, message: 'User has not opened the conversation', conversation_id: data.conversation_id };
+    }
+
+    // store the messages to the database first (short transaction, so the lock is released quickly)
+    const { isInserted, seq_num } = await withTransaction(async (db) => {
+        await chatRepo.lockConversation(db, { conversation_id: data.conversation_id }); // avoid race conditions
+        const seq_num = await chatRepo.updateLastSeqOfConversation(db, { conversation_id: data.conversation_id });
+        const isInserted = await chatRepo.insertPendingMessages(db, {
+            event_id: data.event_id,
+            conversation_id: data.conversation_id,
+            sender_device_id: socket.session.device_id,
+            recipient_device_ids: data.recipients.map(r => r.recipient_device_id),
+            ciphertexts: data.recipients.map(r => r.ciphertext),
+            conversation_seq: seq_num,
+        });
+        return { isInserted, seq_num };
+    });
+
+    if (!isInserted) {
+        return { sent: false, event_id: data.event_id, message: 'Failed to insert pending messages into the temporary queue, Please try again', conversation_id: data.conversation_id };
+    }
+
+    // send the messages to the recipients through websocket if they are online otherwise send through push notification
+    // For now we will just send through websocket and later we will implement push notification
+    const deliveredRecipients = [];
+    const deliveredDeviceIds = [];
+    const ackPromises = [];
+
+    for (let i = 0; i < data.recipients.length; i++) {
+        const recipient_socket = getSocketByDeviceId(data.recipients[i].recipient_device_id);
+        if (recipient_socket && recipient_socket.readyState === 1) {
+            const p = sendWithAck(recipient_socket, 'message:receive', {
+                event_id: data.event_id,
+                conversation_id: data.conversation_id,
+                sender_id: socket.session.user_id,
+                sender_device_id: socket.session.device_id,
+                ciphertext: data.recipients[i].ciphertext,
+                conversation_seq: seq_num,
+            }).then((ok) => {
+                if (ok) {
+                    deliveredRecipients.push(recipient_socket.session.user_id);
+                    deliveredDeviceIds.push(recipient_socket.session.device_id);
+                } else {
+                    // send the message to the recipient through push notification
+                    // IMP NOTE: FOR THE RECIPIENT TO RECEIVE THROUGH PUSH NOTIFICATION, THE DELIVERED STATUS WILL BE SENT THROUGH A TRIGGER/PUSH USING WS OR HTTP LATER
+
+                }
+            });
+            ackPromises.push(p);
+        } else {
+            // send the message to the recipient through push notification
+            // IMP NOTE: FOR THE RECIPIENT TO RECEIVE THROUGH PUSH NOTIFICATION, THE DELIVERED STATUS WILL BE SENT THROUGH A TRIGGER/PUSH USING WS OR HTTP LATER
+
+        }
+    }
+
+    await Promise.all(ackPromises); // wait until every online device acked or timed out
+
+    const uniqueDeliveredRecipients = Array.from(new Set(deliveredRecipients));
+
+    // clean up the database for the delivered recipients' devices
+    if (deliveredDeviceIds.length > 0) {
+        await chatRepo.deletePendingMsgByDeviceList(pool, {
+            event_id: data.event_id,
+            conversation_id: data.conversation_id,
+            delivered_device_ids: deliveredDeviceIds,
+            last_message_seq_num: seq_num,
+        });
+    }
+
+    return { sent: true, event_id: data.event_id, message: 'Message sent successfully', conversation_id: data.conversation_id, uniqueDeliveredRecipients, deliveredDeviceIds };
 }
 
 export async function conversationOpenOrExit(socket, data) {
@@ -24,9 +100,9 @@ export async function conversationOpenOrExit(socket, data) {
                 const participants = socket.openedConversation.participants;
                 const presence = participants.length === 1 ? await getPresence(participants[0]) : null;
                 // send ack to the client that the conversation is opened successfully
-                return { opened: true, message: 'Opened conversation', conversation_id , presence };
+                return { opened: true, message: 'Opened conversation', conversation_id, presence };
             } else {
-                return { opened: false, message: 'Last message sequence number is incorrect', conversation_id  };
+                return { opened: false, message: 'Last message sequence number is incorrect', conversation_id };
             }
         } else {
             return { opened: false, message: 'User is not a member of the conversation', conversation_id };

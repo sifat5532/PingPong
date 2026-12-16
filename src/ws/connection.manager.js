@@ -30,6 +30,10 @@ export function getSocketsByUserId(user_id) {
   return socketsById.get(user_id);
 }
 
+export function getSocketByDeviceId(device_id) {
+  return socketsByDevice.get(device_id);
+}
+
 export function isUserOnline(user_id){
   return socketsById.has(user_id);
 }
