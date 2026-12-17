@@ -71,3 +71,51 @@ export async function deletePendingMsgByDeviceList(db, { event_id, conversation_
         [event_id, conversation_id, delivered_device_ids, last_message_seq_num]
     );
 }
+
+export async function areDevicesBelongToThatConvo(db, { conversation_id, recipient_device_ids }) {
+    const ids = [...new Set(recipient_device_ids)]; // dedupe so the count comparison is exact
+    const { rows } = await db.query(
+        `SELECT COUNT(*) AS ok_count
+       FROM devices d
+       JOIN conversation_members cm
+         ON cm.user_id = d.user_id
+        AND cm.conversation_id = $1
+        AND cm.left_at IS NULL
+      WHERE d.id = ANY($2::int[])`,
+        [conversation_id, ids]
+    );
+
+    return Number(rows[0].ok_count) === ids.length;
+}
+
+export async function updateLastDeliveredSeqOfMembers(db, { conversation_id, user_ids, last_delivered_seq_num }) {
+    await db.query(
+        `UPDATE conversation_members
+         SET last_delivered_msg_seq_num = GREATEST(last_delivered_msg_seq_num, $3)
+         WHERE conversation_id = $1 AND user_id = ANY($2::int[])`,
+        [conversation_id, user_ids, last_delivered_seq_num]
+    );
+}
+
+export async function updateLastSeenSeqOfMember(db, { conversation_id, user_id, last_seen_seq_num }) {
+    // GREATEST + the WHERE condition make sure the seen seq num only moves forward (older or duplicate events change nothing)
+    // seen also bumps the delivered seq num, because a message that was seen must have been delivered
+    const result = await db.query(
+        `UPDATE conversation_members
+         SET last_seen_msg_seq_num = GREATEST(last_seen_msg_seq_num, $3),
+             last_delivered_msg_seq_num = GREATEST(last_delivered_msg_seq_num, $3)
+         WHERE conversation_id = $1 AND user_id = $2 AND last_seen_msg_seq_num < $3`,
+        [conversation_id, user_id, last_seen_seq_num]
+    );
+    return result.rowCount > 0; // false if nothing changed
+}
+
+// all the devices of a user (needed to know which devices have no websocket, so they can get a push notification later)
+export async function getActiveDeviceIdsOfUser(user_id) {
+    const { rows } = await pool.query(
+        `SELECT id FROM devices
+         WHERE user_id = $1 AND revoked_at IS NULL`,
+        [user_id]
+    );
+    return rows.map(row => row.id);
+}

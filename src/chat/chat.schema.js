@@ -4,17 +4,39 @@ export const pendingMessageSchema = z.object({
     event_id: z.string().uuid(),
     conversation_id: z.number().int().positive(),
     created_at: z.coerce.date().optional(),
-    recipients: z.array(
-        z.object({
-            recipient_device_id: z.number().int().positive(),
-            ciphertext: z.string()
-                .transform((s) => Buffer.from(s, 'base64'))
-                .refine(
-                    (buf) => buf.length >= 1 && buf.length <= 1048576,
-                    'Ciphertext must be between 1 byte and 1 MiB'
-                ),
-        })
-    ).min(1),
+    recipients: z
+        .array(
+            z.object({
+                recipient_device_id: z
+                    .number({
+                        required_error: 'recipient_device_id is required',
+                        invalid_type_error: 'recipient_device_id must be a number (not null)',
+                    })
+                    .int()
+                    .positive(),
+                ciphertext: z.string()
+                    .transform((s) => Buffer.from(s, 'base64'))
+                    .refine(
+                        (buf) => buf.length >= 1 && buf.length <= 1048576,
+                        'Ciphertext must be between 1 byte and 1 MiB'
+                    ),
+            })
+        )
+        .min(1)
+        .superRefine((recipients, ctx) => {
+            const seen = new Set();
+            recipients.forEach((r, i) => {
+                const id = r.recipient_device_id;
+                if (seen.has(id)) {
+                    ctx.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        message: `Duplicate recipient_device_id: ${id}`,
+                        path: [i, 'recipient_device_id'],
+                    });
+                }
+                seen.add(id);
+            });
+        }),
 });
 
 export const conversationOpenOrExitSchema = z
@@ -32,3 +54,10 @@ export const conversationOpenOrExitSchema = z
             });
         }
     });
+
+export const messageSeenSchema = z.object({
+    msg_sender_id: z.number().int().positive(),
+    event_id: z.string().uuid(),
+    conversation_id: z.number().int().positive(),
+    last_seq_num: z.number().int().nonnegative(),
+});
