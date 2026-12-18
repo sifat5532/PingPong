@@ -9,7 +9,6 @@ import { withTransaction } from '../db/pool.js';
 import { pool } from '../db/pool.js';
 
 const socketsOfOpenedConvoByOtherUserUserId = new Map();
-
 export async function sendMessage(socket, data) {
     if (!socket.openedConversation || socket.openedConversation.id === -1 || socket.openedConversation.id !== data.conversation_id) {
         return { sent: false, message: 'User has not opened the conversation', conversation_id: data.conversation_id };
@@ -55,6 +54,7 @@ export async function sendMessage(socket, data) {
     deliverMessage(socket, data, res.seq_num).catch((err) => console.error('Delivering message failed:', err));
     return { sent: true, event_id: data.event_id, seq_num: res.seq_num, message: 'Message sent successfully', conversation_id: data.conversation_id };
 }
+
 // runs in the background after the message is stored in the pending queue (sendMessage does not wait for it)
 async function deliverMessage(socket, data, seq_num) {
     // send the messages to the recipients through websocket if they are online otherwise send through push notification

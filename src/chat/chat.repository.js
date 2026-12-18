@@ -89,12 +89,13 @@ export async function areDevicesBelongToThatConvo(db, { conversation_id, recipie
 }
 
 export async function updateLastDeliveredSeqOfMembers(db, { conversation_id, user_ids, last_delivered_seq_num }) {
-    await db.query(
+ const result =    await db.query(
         `UPDATE conversation_members
          SET last_delivered_msg_seq_num = GREATEST(last_delivered_msg_seq_num, $3)
          WHERE conversation_id = $1 AND user_id = ANY($2::int[])`,
         [conversation_id, user_ids, last_delivered_seq_num]
     );
+    return result.rowCount > 0;
 }
 
 export async function updateLastSeenSeqOfMember(db, { conversation_id, user_id, last_seen_seq_num }) {

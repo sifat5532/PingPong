@@ -5,6 +5,7 @@ import { removeSocketWithDevice } from './connection.manager.js';
 import { routeMessage } from './ws.router.js';
 import './handler.js'; // registers all *.ws.js event handlers
 import { updateDeviceLastSeen , userConnected , userDisconnected} from '../realtime/realtime.service.js';
+import { syncPendingMsg } from '../syncPending/syncPending.service.js';
 
 
 const HEARTBEAT_INTERVAL_SECONDS = 30;
@@ -29,11 +30,10 @@ export function createWebSocketServer(server) {
     });
 
     wss.on('connection', (socket) => {
-        addSocketWithDevice(socket);
-        userConnected(socket.session.user_id);
-
+       
         // socket specific properties
         socket.isAlive = true;
+        socket.isSyncing = false;
         socket.openedConversation = {};
         socket.openedConversation.id = -1 // -1 means no conversation is opened. And only one conversation can be opened at a time per socket.
         socket.openedConversation.participants = []; // array of user_ids of participants in the opened conversation. used for sending typing indicator and other notifications to the participants of the opened conversation.
@@ -59,6 +59,9 @@ export function createWebSocketServer(server) {
             userDisconnected(socket.session.user_id);
             await updateDeviceLastSeen(socket.session.device_id);
         });
+        addSocketWithDevice(socket);
+        userConnected(socket.session.user_id);
+        syncPendingMsg(socket).catch((err) => console.error('Pending sync failed:', err));
     });
 
     const interval = setInterval(() =>{
