@@ -8,6 +8,7 @@ const envSchema = z.object({
     JWT_SECRET: z.string().min(32),
     ACCESS_TOKEN_EXP_SECONDS: z.string(),
     REFRESH_TOKEN_EXP_SECONDS: z.string(),
+    FIREBASE_SERVICE_ACCOUNT_PATH: z.string().optional(),
     NODE_ENV: z.enum(['development', 'production', 'test']),
 });
 

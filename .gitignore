@@ -5,6 +5,10 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Project speicific folders
 uploads/
+secrets/
+
 # IDE specific files
 .vscode/

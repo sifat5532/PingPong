@@ -142,12 +142,8 @@ async function deliverMessage(socket, data, seq_num) {
 export async function conversationOpenOrExit(socket, data) {
     const { conversation_id, action } = data;
     if (action === 'open') {
-        // When a Conversation is opened, mark all messages as read for the user in that conversation
         if (await IsUserMemberOfConversation(socket.session.user_id, conversation_id)) {
             if (await IsLastMessageSeqCorrect(socket.session.user_id, conversation_id, data.last_message_seq_num)) {
-                // For the other users in the conversation, send a notification that this user has opened the conversation to update their msg seen status
-                // First need to check if the other user is online or not. if online send through ws otherwise send through push notification
-
                 // Update the participants of the opened conversation for this socket
                 socket.openedConversation.participants = await getParticipantsOfConversation(conversation_id);
                 socket.openedConversation.id = conversation_id;
