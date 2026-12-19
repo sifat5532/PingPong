@@ -167,3 +167,48 @@ export async function updateLastDeliveredSeqOfUser(db, { conversation_id, user_i
     );
     return result.rowCount > 0;
 }
+
+export async function getDirectConversationByKey(pool, direct_key) {
+    const { rows } = await pool.query(
+        `SELECT * FROM conversations
+         WHERE type = 'direct' AND direct_key = $1`,
+        [direct_key]
+    );
+    return rows[0] || null;
+}
+
+export async function createDirectConversation(db, direct_key) {
+    const { rows } = await db.query(
+        `INSERT INTO conversations (type, direct_key)
+         VALUES ($1, $2)
+         RETURNING *`,
+        ['direct', direct_key]
+    );
+    return rows[0];
+}
+
+export async function addMembersToConversation(pool, conversationId, userIds, adminIds = []) {
+    const sql = `
+    INSERT INTO conversation_members (conversation_id, user_id, role)
+    SELECT $1, u.user_id, CASE WHEN u.user_id = ANY($3::int[]) THEN 'admin' ELSE 'member' END
+    FROM unnest($2::int[]) AS u(user_id)
+    ON CONFLICT (conversation_id, user_id) DO UPDATE
+      SET left_at   = NULL,
+          joined_at = now()
+      WHERE conversation_members.left_at IS NOT NULL
+    RETURNING conversation_id, user_id, role, joined_at, left_at;
+  `;
+
+    const { rows } = await pool.query(sql, [conversationId, userIds, adminIds]);
+    return rows.length === userIds.length;
+}
+
+export async function createGroupConversation(db, name, creator_user_id) {
+    const { rows } = await db.query(
+        `INSERT INTO conversations (type, name, created_by)
+         VALUES ($1, $2, $3)
+         RETURNING *`,
+        ['group', name, creator_user_id]
+    );
+    return rows[0];
+}

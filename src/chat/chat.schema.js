@@ -70,3 +70,17 @@ export const deleteReceivedMessages = z.object({
     conversation_id: z.coerce.number().int().positive(),
     last_seq_num: z.coerce.number().int().nonnegative(),
 });
+
+export const conversationCreateSchema = z.object({
+    type: z.enum(['direct', 'group']),
+    participants: z.array(z.number().int().positive()).min(1),
+    name: z.string().trim().optional(),
+}).superRefine((data, ctx) => {
+    if (data.type === 'group' && !data.name) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['name'],
+            message: 'Name is required for group conversations',
+        });
+    }
+});

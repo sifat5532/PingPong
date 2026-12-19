@@ -309,3 +309,73 @@ export async function deleteReceivedMessages(user_id, device_id, conversation_id
     }
     return { deleted: true, message: 'Received messages deleted successfully', conversation_id, last_seq_num };
 }
+
+export async function createConversation(socket, data) {
+    const { type, participants, name } = data;
+
+    if (type === 'direct') {
+        if (participants.length !== 1) {
+            return { created: false, message: 'Direct conversation must have exactly one participant', conversation_id: null };
+        }
+        const participant_id = participants[0];
+        if (participant_id === socket.session.user_id) {
+            return { created: false, message: 'Cannot create a direct conversation with yourself', conversation_id: null };
+        }
+        const direct_key = socket.session.user_id < participant_id ? `${socket.session.user_id}:${participant_id}` : `${participant_id}:${socket.session.user_id}`;
+        let existingConversation = await chatRepo.getDirectConversationByKey(pool, direct_key);
+        if (!existingConversation) {
+            existingConversation = await withTransaction(async (db) => {
+                const newConversation = await chatRepo.createDirectConversation(db, direct_key, socket.session.user_id, participant_id);
+                await chatRepo.addMembersToConversation(db, newConversation.id, [socket.session.user_id, participant_id]);
+                notifyTheParticipants(type, socket.session.user_id, [socket.session.user_id, participant_id], newConversation.id, socket);
+                return newConversation;
+            });
+        }
+        if (!existingConversation) {
+            return { created: false, message: 'Failed to create direct conversation', conversation_id: null };
+        }
+
+        return { created: true, message: 'Direct conversation created successfully', conversation_id: existingConversation.id };
+    } else if (type === 'group') {
+        if (participants.length < 1) {
+            return { created: false, message: 'Group conversation must have at least one participant', conversation_id: null };
+        }
+        const memberIds = [...new Set([socket.session.user_id, ...participants.map(Number)])];
+        let newConversation;
+        try {
+            newConversation = await withTransaction(async (db) => {
+                const createdConversation = await chatRepo.createGroupConversation(db, name, socket.session.user_id);
+                const ok = await chatRepo.addMembersToConversation(db, createdConversation.id, memberIds, [socket.session.user_id]);
+                if (!ok) throw new Error('Failed to add members');
+                return createdConversation;
+            });
+        } catch (err) {
+            console.error('Error creating group conversation:', err);
+            return { created: false, message: 'Failed to create group conversation', conversation_id: null };
+        }
+        if (!newConversation) {
+            return { created: false, message: 'Failed to create group conversation', conversation_id: null };
+        }
+        notifyTheParticipants(type, socket.session.user_id, memberIds, newConversation.id, socket);
+        return { created: true, message: 'Group conversation created successfully', conversation_id: newConversation.id };
+    }
+}
+
+async function notifyTheParticipants(type, creator_id, participant_ids, conversation_id, socket) {
+    for (const participant_id of participant_ids) {
+        const participantSockets = getSocketsByUserId(participant_id);
+        for (const participantSocket of participantSockets) {
+            if (participantSocket.readyState === 1 && participantSocket !== socket) {
+                participantSocket.send(JSON.stringify({
+                    type: 'trigger',
+                    event: 'conversation:new',
+                    data: {
+                        conversation_id,
+                        type,
+                        creator_id
+                    },
+                }));
+            }
+        }
+    }
+}
