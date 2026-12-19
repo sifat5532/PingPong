@@ -12,14 +12,7 @@ export async function uploadDP({req ,  file }) {
     const filename = `${req.loggedInUser.user_id}_${Date.now()}.jpg`;
     const oldFileName  = await profileService.getUserProfilePicture(req.loggedInUser.user_id);
    try{
-    if(oldFileName){
-        const oldFilePath = path.join('uploads/dps', oldFileName); 
-        try {
-            await fs.promises.unlink(oldFilePath);
-        } catch (err) {
-            if (err.code !== 'ENOENT') throw new AppError(500 , 'Error deleting old profile picture');
-        }
-    }
+
     // Process the uploaded file
       await sharp(file.buffer)
       .rotate()                                  // fix phone photo orientation
@@ -27,6 +20,14 @@ export async function uploadDP({req ,  file }) {
       .jpeg({ quality: 80 })
       .toFile(path.join('uploads/dps', filename));
     const result = await profileService.updateUserProfilePicture(req.loggedInUser.user_id, filename);
+      if(oldFileName){
+        const oldFilePath = path.join('uploads/dps', oldFileName); 
+        try {
+            await fs.promises.unlink(oldFilePath);
+        } catch (err) {
+            if (err.code !== 'ENOENT') throw new AppError(500 , 'Error deleting old profile picture');
+        }
+    }
     return {message: 'DP uploaded successfully', filename: filename};
 }
 catch(err){

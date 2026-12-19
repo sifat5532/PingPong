@@ -6,7 +6,7 @@ import { routeMessage } from './ws.router.js';
 import './handler.js'; // registers all *.ws.js event handlers
 import { updateDeviceLastSeen , userConnected , userDisconnected} from '../realtime/realtime.service.js';
 import { syncPendingMsg } from '../syncPending/syncPending.service.js';
-
+import { getLastDeliveredNSeenSeqnum } from '../syncPending/syncPending.repository.js';
 
 const HEARTBEAT_INTERVAL_SECONDS = 30;
 
@@ -29,7 +29,7 @@ export function createWebSocketServer(server) {
         }
     });
 
-    wss.on('connection', (socket) => {
+    wss.on('connection', async (socket) => {
        
         // socket specific properties
         socket.isAlive = true;
@@ -47,7 +47,8 @@ export function createWebSocketServer(server) {
             let message;
             try {
                 message = JSON.parse(raw.toString());
-            } catch {
+            } catch (e){
+                console.log(e);
                 return socket.send(JSON.stringify({ success: false, data: { error: 'Invalid JSON' } }));
             }
             routeMessage(socket, message);
@@ -61,7 +62,16 @@ export function createWebSocketServer(server) {
         });
         addSocketWithDevice(socket);
         userConnected(socket.session.user_id);
-        syncPendingMsg(socket).catch((err) => console.error('Pending sync failed:', err));
+        syncPendingMsg(socket).catch((err) => socket.send(JSON.stringify({ success: false, data: { error: 'Failed to sync pending messages' } })));
+        try {
+            const receipts = await getLastDeliveredNSeenSeqnum({user_id: socket.session.user_id});
+            if(receipts && receipts.length > 0){
+                socket.send(JSON.stringify({ event: 'message:receipts_status',
+                                              data: { receipts } }));
+            }
+        } catch (err) {  console.log(err);
+            socket.send(JSON.stringify({ success: false, data: { error: 'Failed to fetch message receipts' } }));
+        }
     });
 
     const interval = setInterval(() =>{
