@@ -7,6 +7,9 @@ import { getSocketByDeviceId, getSocketsByUserId } from '../ws/connection.manage
 import { sendWithAck } from '../ws/ack.js';
 import { withTransaction } from '../db/pool.js';
 import { pool } from '../db/pool.js';
+import { AuthorizationError } from '../errors/AppError.js';
+import { IsLastMessageSeqCorrectForDelete } from '../chat/chat.repository.js';
+import { updateLastDeliveredSeqOfUser } from '../chat/chat.repository.js';
 
 const socketsOfOpenedConvoByOtherUserUserId = new Map();
 export async function sendMessage(socket, data) {
@@ -253,4 +256,56 @@ async function sendSeenToMessageSender(socket, msg_sender_id, event_id, conversa
 
 export function getSocketsOfOpenedConvoByOtherUserUserId(user_id) {
     return socketsOfOpenedConvoByOtherUserUserId.get(user_id) ?? new Set();
+}
+
+export async function getPendingMessages(user_id, device_id, conversation_id) {
+    // check if the user is a member of the conversation
+    const isMember = await IsUserMemberOfConversation(user_id, conversation_id);
+    if (!isMember) {
+        throw new AuthorizationError('User is not a member of the conversation');
+    }
+    // get the pending messages for this user and device
+    const pendingMessages = await chatRepo.getPendingMessages(pool, { user_id, device_id, conversation_id });
+    return pendingMessages;
+}
+
+export async function deleteReceivedMessages(user_id, device_id, conversation_id, last_seq_num) {
+    // check if the user is a member of the conversation
+    const isMember = await IsUserMemberOfConversation(user_id, conversation_id);
+    if (!isMember) {
+        throw new AuthorizationError('User is not a member of the conversation');
+    }
+    // check if the last_seq_num is correct
+    const isLastSeqCorrect = await IsLastMessageSeqCorrectForDelete(user_id, device_id, conversation_id, last_seq_num);
+    if (!isLastSeqCorrect) {
+        throw new AuthorizationError('Last message sequence number is incorrect');
+    }
+
+
+    // delete the received messages for this user and device and get the deleted messages' sender_device_ids
+    let deletedMsgSenderIds;
+    deletedMsgSenderIds = await withTransaction(async (db) => {
+        const deletedMsgSenderIds = await chatRepo.deleteReceivedMessages(db, { user_id, device_id, conversation_id, last_seq_num });
+        await updateLastDeliveredSeqOfUser(db, { conversation_id, user_id, last_delivered_seq_num: last_seq_num });
+        return deletedMsgSenderIds;
+    });
+
+    for (const sender_id of deletedMsgSenderIds) {
+        const senderSockets = getSocketsByUserId(sender_id);
+        for (const senderSocket of senderSockets) {
+            if (senderSocket.readyState === 1) {
+                senderSocket.send(JSON.stringify({
+                    type: 'trigger',
+                    event: 'message:delivered',
+                    data: {
+                        event_id: null,
+                        conversation_id: conversation_id,
+                        conversation_seq: last_seq_num,
+                        user_id: user_id,
+                    },
+                }));
+            }
+        }
+    }
+    return { deleted: true, message: 'Received messages deleted successfully', conversation_id, last_seq_num };
 }

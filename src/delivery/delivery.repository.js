@@ -12,7 +12,7 @@ export async function getSenderId(db , {rows}){
     const senderMap = new Map(devs.map(d => [d.id, d.user_id]));
     return rows.map(r => ({
         ...r,
-        sender_user_id: senderMap.get(r.sender_device_id) || null
+        sender_id: senderMap.get(r.sender_device_id) || null
     }));
 
 }

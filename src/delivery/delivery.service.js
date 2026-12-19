@@ -18,7 +18,7 @@ export async function fetchPending({device_id ,  after_id = 0 , limit = 100}){
     const rows = await deliveryRepo.getPendingMessagesForDevice(pool, { device_id, after_id, limit });
     return {
         messages: rows.map(r => ({pending_id: r.id, ...toReceivePayload(r) })),
-        next_cursor: rows.length > 0 ? rows[rows.length - 1].pending_id : null,
+        next_cursor: rows.length > 0 ? rows[rows.length - 1].id : null,
         has_more: rows.length === limit,
     }
 }

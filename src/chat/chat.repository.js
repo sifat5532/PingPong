@@ -89,7 +89,7 @@ export async function areDevicesBelongToThatConvo(db, { conversation_id, recipie
 }
 
 export async function updateLastDeliveredSeqOfMembers(db, { conversation_id, user_ids, last_delivered_seq_num }) {
- const result =    await db.query(
+    const result = await db.query(
         `UPDATE conversation_members
          SET last_delivered_msg_seq_num = GREATEST(last_delivered_msg_seq_num, $3)
          WHERE conversation_id = $1 AND user_id = ANY($2::int[])`,
@@ -119,4 +119,51 @@ export async function getActiveDeviceIdsOfUser(user_id) {
         [user_id]
     );
     return rows.map(row => row.id);
+}
+
+export async function getPendingMessages(db, { user_id, device_id, conversation_id }) {
+    const res = await db.query(
+        `SELECT pm.id, pm.event_id, pm.conversation_id, d.user_id AS sender_id, pm.sender_device_id, pm.ciphertext, pm.conversation_seq
+         FROM pending_messages pm
+         JOIN devices d ON pm.sender_device_id = d.id
+         WHERE pm.recipient_device_id = $1 AND pm.conversation_id = $2 ORDER BY pm.id`,
+        [device_id, conversation_id]
+    );
+    return res.rows;
+}
+
+export async function IsLastMessageSeqCorrectForDelete(user_id, device_id, conversation_id, last_message_seq_num) {
+    const { rows } = await pool.query(
+        `SELECT * FROM pending_messages
+         WHERE conversation_id = $1 AND recipient_device_id = $2 AND conversation_seq = $3`,
+        [conversation_id, device_id, last_message_seq_num]
+    );
+    return rows.length > 0; // if there are any pending messages for this device with the given seq num, then it's correct
+}
+
+export async function deleteReceivedMessages(db, { user_id, device_id, conversation_id, last_seq_num }) {
+    const result = await db.query(
+        `WITH deleted AS (
+            DELETE FROM pending_messages
+            WHERE conversation_id = $1
+              AND recipient_device_id = $2
+              AND conversation_seq <= $3
+            RETURNING sender_device_id
+         )
+         SELECT DISTINCT d.user_id
+         FROM deleted
+         JOIN devices d ON d.id = deleted.sender_device_id`,
+        [conversation_id, device_id, last_seq_num]
+    );
+    return result.rows.map(r => r.user_id);
+}
+
+export async function updateLastDeliveredSeqOfUser(db, { conversation_id, user_id, last_delivered_seq_num }) {
+    const result = await db.query(
+        `UPDATE conversation_members
+         SET last_delivered_msg_seq_num = GREATEST(last_delivered_msg_seq_num, $3)
+         WHERE conversation_id = $1 AND user_id = $2`,
+        [conversation_id, user_id, last_delivered_seq_num]
+    );
+    return result.rowCount > 0;
 }

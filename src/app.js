@@ -1,6 +1,7 @@
 import express from 'express';
 import authRoutes from "./auth/auth.routes.js";
 import profileRoutes from "./profile/profile.router.js";
+import chatRoutes from "./chat/chat.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 export const app = express();
 
@@ -11,4 +12,5 @@ app.get('/', (req, res) => {
 });
 app.use("/auth" , authRoutes);
 app.use("/profile" , profileRoutes);
+app.use("/chat" , chatRoutes);
 app.use(errorHandler);

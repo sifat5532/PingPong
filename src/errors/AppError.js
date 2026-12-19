@@ -11,3 +11,9 @@ export class NotFoundError extends AppError {
     super(404, `${what} not found`);
   }
 }
+
+export class AuthorizationError extends AppError {
+  constructor(message = "Unauthorized access") {
+    super(403, message);
+  }
+}

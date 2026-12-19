@@ -17,10 +17,10 @@ try{
             ok: await sendWithAck(socket, 'message:receive', payload) 
         })));
         const ids = results.filter(r => r.ok).map(r => r.pending_id);
-        await ackByIds({device_id, ids});
+        await ackByIds({device_id, user_id, ids});
         total += results.length;
-        cursor = page.cursor;
-        if(!page.hasMore) break; 
+        cursor = page.next_cursor ?? cursor;
+        if(!page.has_more) break; 
     }
 }
 finally{

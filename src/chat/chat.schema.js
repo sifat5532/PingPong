@@ -61,3 +61,12 @@ export const messageSeenSchema = z.object({
     conversation_id: z.number().int().positive(),
     last_seq_num: z.number().int().nonnegative(),
 });
+
+export const getPendingMessages = z.object({
+    conversationId: z.coerce.number().int().positive(),
+});
+
+export const deleteReceivedMessages = z.object({
+    conversation_id: z.coerce.number().int().positive(),
+    last_seq_num: z.coerce.number().int().nonnegative(),
+});
