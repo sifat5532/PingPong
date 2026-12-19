@@ -6,6 +6,7 @@ import { errorHandler } from "./middlewares/errorHandler.js";
 export const app = express();
 
 app.use(express.json());
+app.use('/dps', express.static('uploads/dps'));
 
 app.get('/', (req, res) => {
     res.send('Hello, World!');
