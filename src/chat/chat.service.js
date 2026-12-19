@@ -10,6 +10,7 @@ import { pool } from '../db/pool.js';
 import { AuthorizationError } from '../errors/AppError.js';
 import { IsLastMessageSeqCorrectForDelete } from '../chat/chat.repository.js';
 import { updateLastDeliveredSeqOfUser } from '../chat/chat.repository.js';
+import { sendPushToDevices } from '../firebase/firebase.service.js';
 
 const socketsOfOpenedConvoByOtherUserUserId = new Map();
 export async function sendMessage(socket, data) {
@@ -126,14 +127,26 @@ async function deliverMessage(socket, data, seq_num) {
                 } else {
                     // send the message to the recipient through push notification
                     // IMP NOTE: FOR THE RECIPIENT TO RECEIVE THROUGH PUSH NOTIFICATION, THE DELIVERED STATUS WILL BE SENT THROUGH A TRIGGER/PUSH USING WS OR HTTP LATER
-
+                    sendPushToDevices([recipient_socket.session.device_id], {
+                        type: 'new_message',
+                        conversation_id: data.conversation_id,
+                        event_id: data.event_id,
+                        sender_id: socket.session.user_id,
+                        conversation_seq: seq_num,
+                    });
                 }
             });
             ackPromises.push(p);
         } else {
             // send the message to the recipient through push notification
             // IMP NOTE: FOR THE RECIPIENT TO RECEIVE THROUGH PUSH NOTIFICATION, THE DELIVERED STATUS WILL BE SENT THROUGH A TRIGGER/PUSH USING WS OR HTTP LATER
-
+            sendPushToDevices([data.recipients[i].recipient_device_id], {
+                type: 'new_message',
+                conversation_id: data.conversation_id,
+                event_id: data.event_id,
+                sender_id: socket.session.user_id,
+                conversation_seq: seq_num,
+            });
         }
     }
 

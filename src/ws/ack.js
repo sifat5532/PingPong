@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 const pending = new Map(); // ack_id -> { resolve, timer }
 
 // resolves true if client acked, false on timeout / closed socket
-export function sendWithAck(socket, event, data, timeoutMs = 100000) {
+export function sendWithAck(socket, event, data, timeoutMs = 5000) {
     return new Promise((resolve) => {
         if (socket.readyState !== 1) return resolve(false);
         const ack_id = randomUUID();
