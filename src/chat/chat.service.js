@@ -394,7 +394,7 @@ async function sendConvoParticipantsInfo( conversation_id , type , creator_id , 
                     sendPushToDevices([socket.session.device_id], {
                         type: 'convoparticipants:info',
                         conversation_id:conversation_id ,
-                        type : type ,
+                        conversation_type : type ,
                         creator_id : creator_id, 
                         name : name
                     });
@@ -408,7 +408,7 @@ async function sendConvoParticipantsInfo( conversation_id , type , creator_id , 
             sendPushToDevices([participantDevices[i].device_id], {
                         type: 'convoparticipants:info',
                         conversation_id:conversation_id ,
-                        type : type ,
+                        conversation_type : type ,
                         creator_id : creator_id, 
                         name : name
                 
