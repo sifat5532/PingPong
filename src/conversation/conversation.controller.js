@@ -1,0 +1,6 @@
+import * as conversationService from "./conversation.service.js";
+
+export async function getMyConversations(req, res) {
+    const data = await conversationService.getMyConversations({ user_id: req.loggedInUser.user_id });
+    res.status(200).json({ success: true, data });
+}

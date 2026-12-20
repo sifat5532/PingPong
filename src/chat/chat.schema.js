@@ -14,7 +14,7 @@ export const pendingMessageSchema = z.object({
                     })
                     .int()
                     .positive(),
-                ciphertext: z.string()
+                ciphertext: z.base64()
                     .transform((s) => Buffer.from(s, 'base64'))
                     .refine(
                         (buf) => buf.length >= 1 && buf.length <= 1048576,

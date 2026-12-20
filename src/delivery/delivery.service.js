@@ -3,17 +3,8 @@ import * as deliveryRepo from './delivery.repository.js';
 import {  getSocketsByUserId } from '../ws/connection.manager.js';
 
 import { pool , withTransaction} from '../db/pool.js';
+import { toReceivePayload } from '../chat/chat.payload.js';
 
-export function toReceivePayload(row) {
-    return {
-        event_id: row.event_id,
-        conversation_id: row.conversation_id,
-        sender_id: row.sender_id,
-        sender_device_id: row.sender_device_id,
-        ciphertext: Buffer.isBuffer(row.ciphertext) ? row.ciphertext.toString('base64') : row.ciphertext,
-        conversation_seq: row.conversation_seq,
-    };
-}
 export async function fetchPending({device_id ,  after_id = 0 , limit = 100}){
     const rows = await deliveryRepo.getPendingMessagesForDevice(pool, { device_id, after_id, limit });
     return {

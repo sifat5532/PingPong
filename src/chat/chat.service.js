@@ -11,6 +11,7 @@ import { AuthorizationError } from '../errors/AppError.js';
 import { IsLastMessageSeqCorrectForDelete } from '../chat/chat.repository.js';
 import { updateLastDeliveredSeqOfUser } from '../chat/chat.repository.js';
 import { sendPushToDevices } from '../firebase/firebase.service.js';
+import { toReceivePayload } from './chat.payload.js';
 
 const socketsOfOpenedConvoByOtherUserUserId = new Map();
 export async function sendMessage(socket, data) {
@@ -74,14 +75,14 @@ async function deliverMessage(socket, data, seq_num) {
     for (let i = 0; i < data.recipients.length; i++) {
         const recipient_socket = getSocketByDeviceId(data.recipients[i].recipient_device_id);
         if (recipient_socket && recipient_socket.readyState === 1) {
-            const p = sendWithAck(recipient_socket, 'message:receive', {
+            const p = sendWithAck(recipient_socket, 'message:receive', toReceivePayload({
                 event_id: data.event_id,
                 conversation_id: data.conversation_id,
                 sender_id: socket.session.user_id,
                 sender_device_id: socket.session.device_id,
                 ciphertext: data.recipients[i].ciphertext,
                 conversation_seq: seq_num,
-            }).then(async (ok) => {
+            })).then(async (ok) => {
                 if (ok) {
                     // this device acked, so everything below runs right now, without waiting for the other devices
                     const recipient_user_id = recipient_socket.session.user_id;
@@ -275,7 +276,7 @@ export async function getPendingMessages(user_id, device_id, conversation_id) {
     }
     // get the pending messages for this user and device
     const pendingMessages = await chatRepo.getPendingMessages(pool, { user_id, device_id, conversation_id });
-    return pendingMessages;
+    return pendingMessages.map((r) => ({ pending_id: r.id, ...toReceivePayload(r) }));
 }
 
 export async function deleteReceivedMessages(user_id, device_id, conversation_id, last_seq_num) {
