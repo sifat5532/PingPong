@@ -1,5 +1,6 @@
 import * as conversationRepo from "./conversation.repository.js";
-
+import { getConvoUsers , getConvoUserDevices , IsUserMemberOfConversation }  from "../chat/chat.repository.js";
+import { AppError } from "../errors/AppError.js";
 export async function getMyConversations({ user_id }) {
     const conversations = await conversationRepo.getConversationsOfUser({ user_id });
     const members = await conversationRepo.getMembersOfConversations({
@@ -39,4 +40,15 @@ export async function getMyConversations({ user_id }) {
         })),
         users: [...usersById.values()],
     };
+}
+
+export async function convoparticipantsInfo({user_id, conversation_id}){
+    const isMember = await IsUserMemberOfConversation( user_id, conversation_id);
+    if (!isMember) {
+        throw new AppError(  400 , "User is not a member of the conversation");
+    }
+    const users = await getConvoUsers({conversation_id});
+    const userIds = users.map(u => u.user_id);
+    const devices = await getConvoUserDevices({conversation_id});
+    return { users : users, devices: devices };
 }
