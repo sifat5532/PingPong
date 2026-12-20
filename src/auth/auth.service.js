@@ -74,7 +74,9 @@ export async function login({ identity, password, device_name, platform, fcm_tok
         });
         return device;
     });
-
+    const { convo, convoParticipants, convoParticipantsDevice, otherDevices } = await getUserConversations({ user_id: user.id });
+    sendNewDeviceInfo([...convoParticipantsDevice, ...otherDevices], device)
+    .catch((err) => console.error('Sending new device info failed:', err));
     return {
         accessToken: createAccessToken({ device_id: device.id, user_id: user.id }),
         accessTokenExpiresInSeconds: ACCESS_TOKEN_EXP_SECONDS,
@@ -84,6 +86,10 @@ export async function login({ identity, password, device_name, platform, fcm_tok
         username: user.username,
         user_name: user.name,
         user_profile_picture: user.profile_pic_url,
+        conversations: convo,
+        conversationParticipants: convoParticipants,
+        conversationParticipantsDevices: convoParticipantsDevice,
+        otherDevices: otherDevices
     };
 }
 
@@ -125,16 +131,62 @@ export async function refreshToken({ refresh_token }) {
 }
 
 
-export async function logout({ refresh_token } , req ) {
+export async function logout({ refresh_token }, req) {
     const refresh_token_hash = hashToken(refresh_token);
 
-   await withTransaction(async (db) => {
+    await withTransaction(async (db) => {
         const rec = await authRepo.findRefreshTokenByHash(db, { token_hash: refresh_token_hash });
         if (!rec) throw new AppError(401, "Invalid refresh token");
-        if(req.loggedInUser.user_id != rec.user_id) throw new AppError(401, "Your are not allowed to logout from this device");
+        if (req.loggedInUser.user_id != rec.user_id) throw new AppError(401, "Your are not allowed to logout from this device");
         if (rec.refresh_expires_at < new Date()) throw new AppError(401, "Refresh token expired");
         if (rec.revoked_at) throw new AppError(401, "Logged out from this device earlier. Please login again.");
 
-         return await authRepo.revokeDeviceById(db, { device_id: rec.device_id });
+        return await authRepo.revokeDeviceById(db, { device_id: rec.device_id });
     });
+}
+
+
+export async function getUserConversations({ user_id , device_id }) {
+    const convo = await authRepo.getUserConvo({ user_id });
+    const convoMembers = await authRepo.getUserConvoMembers({ user_id });
+    const convoParticipants = await authRepo.getUserConvoParticipants({ user_id });
+    const convoParticipantsDevice = await authRepo.getUserConvoParticipantDevices({ user_id });
+    const otherDevices = await authRepo.getUserOtherDevices({ user_id, device_id });
+    return { convo, convoMembers, convoParticipants, convoParticipantsDevice, otherDevices };
+}
+async function sendNewDeviceInfo(targetDevices, newDevice) {
+    const payload = {
+        user_id: newDevice.user_id,
+        device_id: newDevice.id,
+        device_name: newDevice.device_name,
+        platform: newDevice.platform,
+        public_key: newDevice.public_key,
+    };
+    const pushDeviceIds = [];
+    const acks = [];
+
+    for (const d of targetDevices) {
+        const socket = getSocketByDeviceId(d.device_id);
+        if (socket && socket.readyState === 1) {
+            acks.push(
+                sendWithAck(socket, 'device:new', payload).then((ok) => {
+                    if (!ok) pushDeviceIds.push(d.device_id);
+                })
+            );
+        } else {
+            pushDeviceIds.push(d.device_id);
+        }
+    }
+    await Promise.all(acks);
+
+    if (pushDeviceIds.length) {
+        await sendPushToDevices(pushDeviceIds, {
+            type: 'device:new',
+            user_id: String(payload.user_id),
+            device_id: String(payload.device_id),
+            device_name: String(payload.device_name ?? ''),
+            platform: String(payload.platform ?? ''),
+            public_key: String(payload.public_key),
+        });
+    }
 }

@@ -215,7 +215,7 @@ export async function createGroupConversation(db, name, creator_user_id) {
 export async function getConvoUsers( {  conversation_id }) {
     const { rows } = await pool.query(
         `SELECT u.id AS user_id , u.email , u.username , 
-        u.name , u.profile_pic_url , u.bio , cm.role , cm.joined_at
+        u.name , u.profile_pic_url , u.bio ,cm.conversation_id ,cm.role , cm.joined_at
         FROM users u
         JOIN conversation_members cm ON u.id = cm.user_id
         WHERE cm.conversation_id = $1 AND left_at IS NULL `,
@@ -225,7 +225,7 @@ export async function getConvoUsers( {  conversation_id }) {
 }
 export async function getConvoUserDevices( { conversation_id }) {
     const { rows } = await pool.query(
-        `SELECT d.id AS device_id , d.user_id , d.device_name ,  d.platform , d.last_active_at , d.public_key 
+        `SELECT d.id AS device_id , d.user_id , d.device_name ,  d.platform , d.last_active_at , d.public_key , cm.conversation_id
         FROM devices d
         JOIN conversation_members cm ON d.user_id = cm.user_id
         WHERE cm.conversation_id = $1 AND cm.left_at IS NULL AND d.revoked_at IS NULL `,

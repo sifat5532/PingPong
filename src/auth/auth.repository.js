@@ -102,16 +102,60 @@ export async function findActiveDevice({ device_id, user_id }) {
     return rows[0] ?? null;
 }
 
-
-
-export async function getUserConvoParticipants({user_id}){
+export async function getUserConvo({user_id}){
   const { rows } = await pool.query(
-    `SELECT  cm.conversation_id , cm.user_id , cm.last_delivered_msg_seq_num ,
-    cm.last_seen_msg_seq_num  
-    FROM conversation_members cm 
-    JOIN conversation_members me ON me.conversation_id = cm.conversation_id
-    WHERE me.user_id = $1 AND cm.user_id <> $1 AND cm.left_at IS null ` ,
+    `SELECT  c.id AS conversation_id , c.type , c.direct_key , c.name , c.picture_url , c.created_by , c.created_at
+    FROM conversations c 
+    JOIN conversation_members cm ON cm.conversation_id = c.id   
+    WHERE cm.user_id = $1 AND cm.left_at IS null ` ,
     [user_id]
   );
   return rows ? rows : [];
 }
+export async function getUserConvoMembers({user_id}){
+  const { rows } = await pool.query(
+    `SELECT cm.conversation_id, cm.user_id, cm.role, cm.joined_at
+     FROM conversation_members cm
+    JOIN conversation_members me ON me.conversation_id = cm.conversation_id
+    WHERE me.user_id = $1 AND cm.user_id <> $1 AND cm.left_at IS null AND me.left_at IS null ` ,
+    [user_id]
+  );
+  return rows ;
+}
+
+
+export async function getUserConvoParticipants({user_id}){
+  const { rows } = await pool.query(
+    `SELECT DISTINCT u.id AS user_id , u.email , u.username , 
+    u.name , u.profile_pic_url 
+    FROM users u
+    JOIN conversation_members cm ON u.id = cm.user_id 
+    JOIN conversation_members me ON me.conversation_id = cm.conversation_id
+    WHERE me.user_id = $1 AND cm.user_id <> $1 AND cm.left_at IS null AND me.left_at IS null ` ,
+    [user_id]
+  );
+  return rows ? rows : [];
+}
+
+export async function getUserConvoParticipantDevices({user_id}){
+  const { rows } = await pool.query(
+    `SELECT DISTINCT  d.id AS device_id , d.user_id , d.device_name ,  
+    d.platform, d.public_key 
+    FROM devices d
+    JOIN conversation_members cm ON d.user_id = cm.user_id 
+    JOIN conversation_members me ON me.conversation_id = cm.conversation_id
+    WHERE me.user_id = $1 AND cm.user_id <> $1 AND cm.left_at IS null AND me.left_at IS null AND d.revoked_at IS NULL ` ,
+    [user_id]
+  );
+  return rows;
+}
+export async function getUserOtherDevices({user_id, device_id}){
+  const { rows } = await pool.query(
+    `SELECT  d.id AS device_id , d.user_id , d.device_name ,  
+    d.platform , d.last_active_at , d.public_key 
+    FROM devices d
+    WHERE d.user_id = $1 AND d.id <> $2 AND d.revoked_at IS NULL ` ,
+    [user_id, device_id]
+  );
+  return rows ? rows : [];
+}   
