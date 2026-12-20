@@ -339,8 +339,7 @@ export async function createConversation(socket, data) {
                 await chatRepo.addMembersToConversation(db, newConversation.id, [socket.session.user_id, participant_id]);
                 return newConversation;
             });
-            notifyTheParticipants(type, socket.session.user_id, [socket.session.user_id, participant_id], newConversation.id, socket);
-            sendConvoParticipantsInfo(newConversation.id);
+            sendConvoParticipantsInfo(newConversation.id , type , socket.session.user_id);
         }
         if (!existingConversation) {
             return { created: false, message: 'Failed to create direct conversation', conversation_id: null };
@@ -367,31 +366,12 @@ export async function createConversation(socket, data) {
         if (!newConversation) {
             return { created: false, message: 'Failed to create group conversation', conversation_id: null };
         }
-        notifyTheParticipants(type, socket.session.user_id, memberIds, newConversation.id, socket);
-        sendConvoParticipantsInfo(newConversation.id);
+        sendConvoParticipantsInfo(newConversation.id , type , socket.session.user_id , name);
         return { created: true, message: 'Group conversation created successfully', conversation_id: newConversation.id };
     }
 }
 
-async function notifyTheParticipants(type, creator_id, participant_ids, conversation_id, socket) {
-    for (const participant_id of participant_ids) {
-        const participantSockets = getSocketsByUserId(participant_id);
-        for (const participantSocket of participantSockets) {
-            if (participantSocket.readyState === 1 && participantSocket !== socket) {
-                participantSocket.send(JSON.stringify({
-                    type: 'trigger',
-                    event: 'conversation:new',
-                    data: {
-                        conversation_id,
-                        type,
-                        creator_id
-                    },
-                }));
-            }
-        }
-    }
-}
-async function sendConvoParticipantsInfo(db , conversation_id) {
+async function sendConvoParticipantsInfo( conversation_id , type , creator_id , name = null ) {
     const participants = await chatRepo.getConvoUsers( {  conversation_id });
     const participantDevices = await chatRepo.getConvoUserDevices({  conversation_id });
     const ackPromises = [];
@@ -402,6 +382,9 @@ async function sendConvoParticipantsInfo(db , conversation_id) {
         if (socket && socket.readyState === 1) {
             const p = sendWithAck(socket, 'convoparticipants:info', {
                 conversation_id: conversation_id,
+                type : type ,
+                creator_id : creator_id, 
+                name : name,
                 participants: participants,
                 participantDevices: participantDevices,
             }).then(async (ok) => {
@@ -410,7 +393,10 @@ async function sendConvoParticipantsInfo(db , conversation_id) {
                     // IMP NOTE: FOR THE RECIPIENT TO RECEIVE THROUGH PUSH NOTIFICATION, THE DELIVERED STATUS WILL BE SENT THROUGH A TRIGGER/PUSH USING WS OR HTTP LATER
                     sendPushToDevices([socket.session.device_id], {
                         type: 'convoparticipants:info',
-                        conversation_id:conversation_id
+                        conversation_id:conversation_id ,
+                        type : type ,
+                        creator_id : creator_id, 
+                        name : name
                     });
                 }
                 
@@ -421,7 +407,11 @@ async function sendConvoParticipantsInfo(db , conversation_id) {
             // IMP NOTE: FOR THE RECIPIENT TO RECEIVE THROUGH PUSH NOTIFICATION, THE DELIVERED STATUS WILL BE SENT THROUGH A TRIGGER/PUSH USING WS OR HTTP LATER
             sendPushToDevices([participantDevices[i].device_id], {
                         type: 'convoparticipants:info',
-                        conversation_id:conversation_id
+                        conversation_id:conversation_id ,
+                        type : type ,
+                        creator_id : creator_id, 
+                        name : name
+                
             });
         }
 }
