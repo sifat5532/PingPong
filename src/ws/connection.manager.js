@@ -31,7 +31,7 @@ export function removeSocketWithDevice(socket) {
 }
 
 export function getSocketsByUserId(user_id) {
-  return socketsById.get(user_id);
+  return socketsById.get(user_id) ?? new Set();
 }
 
 export function getSocketByDeviceId(device_id) {
