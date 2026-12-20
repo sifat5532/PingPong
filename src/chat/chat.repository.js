@@ -212,3 +212,24 @@ export async function createGroupConversation(db, name, creator_user_id) {
     );
     return rows[0];
 }
+export async function getConvoUsers( {  conversation_id }) {
+    const { rows } = await db.query(
+        `SELECT u.id AS user_id , u.email , u.username , 
+        u.name , u.profile_pic_url , u.bio , cm.role , cm.joined_at
+        FROM users u
+        JOIN conversation_members cm ON u.id = cm.user_id
+        WHERE cm.conversation_id = $1 AND left_at IS NULL `,
+        [conversation_id]
+    );
+    return rows;
+}
+export async function getConvoUserDevices( { conversation_id }) {
+    const { rows } = await db.query(
+        `SELECT d.id AS device_id , d.user_id , d.device_name , d.device_type , d.last_seen_at , d.public_key 
+        FROM devices d
+        JOIN conversation_members cm ON d.user_id = cm.user_id
+        WHERE cm.conversation_id = $1 AND cm.left_at IS NULL AND d.revoked_at IS NULL `,
+        [conversation_id]
+    );
+    return rows;
+}

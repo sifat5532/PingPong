@@ -336,9 +336,10 @@ export async function createConversation(socket, data) {
             existingConversation = await withTransaction(async (db) => {
                 const newConversation = await chatRepo.createDirectConversation(db, direct_key, socket.session.user_id, participant_id);
                 await chatRepo.addMembersToConversation(db, newConversation.id, [socket.session.user_id, participant_id]);
-                notifyTheParticipants(type, socket.session.user_id, [socket.session.user_id, participant_id], newConversation.id, socket);
                 return newConversation;
             });
+            notifyTheParticipants(type, socket.session.user_id, [socket.session.user_id, participant_id], newConversation.id, socket);
+            sendConvoParticipantsInfo(newConversation.id);
         }
         if (!existingConversation) {
             return { created: false, message: 'Failed to create direct conversation', conversation_id: null };
@@ -366,6 +367,7 @@ export async function createConversation(socket, data) {
             return { created: false, message: 'Failed to create group conversation', conversation_id: null };
         }
         notifyTheParticipants(type, socket.session.user_id, memberIds, newConversation.id, socket);
+        sendConvoParticipantsInfo(newConversation.id);
         return { created: true, message: 'Group conversation created successfully', conversation_id: newConversation.id };
     }
 }
@@ -387,4 +389,40 @@ async function notifyTheParticipants(type, creator_id, participant_ids, conversa
             }
         }
     }
+}
+async function sendConvoParticipantsInfo(db , conversation_id) {
+    const participants = await chatRepo.getConvoUsers( {  conversation_id });
+    const participantDevices = await chatRepo.getConvoUserDevices({  conversation_id });
+    const ackPromises = [];
+
+    for (let i = 0; i < participantDevices.length; i++) {
+        const socket = getSocketByDeviceId(participantDevices[i].device_id);
+
+        if (socket && socket.readyState === 1) {
+            const p = sendWithAck(socket, 'convoparticipants:info', {
+                conversation_id: conversation_id,
+                participants: participants,
+                participantDevices: participantDevices,
+            }).then(async (ok) => {
+              if(!ok) {
+                    // send the message to the recipient through push notification
+                    // IMP NOTE: FOR THE RECIPIENT TO RECEIVE THROUGH PUSH NOTIFICATION, THE DELIVERED STATUS WILL BE SENT THROUGH A TRIGGER/PUSH USING WS OR HTTP LATER
+                    sendPushToDevices([socket.session.device_id], {
+                        type: 'convoparticipants:info',
+                        conversation_id:conversation_id
+                    });
+                }
+                
+            });
+             ackPromises.push(p);
+        } else {
+            // send the message to the recipient through push notification
+            // IMP NOTE: FOR THE RECIPIENT TO RECEIVE THROUGH PUSH NOTIFICATION, THE DELIVERED STATUS WILL BE SENT THROUGH A TRIGGER/PUSH USING WS OR HTTP LATER
+            sendPushToDevices([participantDevices[i].device_id], {
+                        type: 'convoparticipants:info',
+                        conversation_id:conversation_id
+            });
+        }
+}
+ await Promise.all(ackPromises);
 }
