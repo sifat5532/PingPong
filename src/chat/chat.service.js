@@ -3,7 +3,7 @@ import { IsLastMessageSeqCorrect } from '../chat/chat.repository.js';
 import { getParticipantsOfConversation } from '../chat/chat.repository.js';
 import { getPresence } from '../realtime/realtime.service.js';
 import * as chatRepo from './chat.repository.js';
-import { getSocketByDeviceId, getSocketsByUserId } from '../ws/connection.manager.js';
+import { getSocketByDeviceId, getSocketsByUserId, setOpenedConversation, clearOpenedConversation } from '../ws/connection.manager.js';
 import { sendWithAck } from '../ws/ack.js';
 import { withTransaction } from '../db/pool.js';
 import { pool } from '../db/pool.js';
@@ -162,8 +162,7 @@ export async function conversationOpenOrExit(socket, data) {
             if (await IsLastMessageSeqCorrect(socket.session.user_id, conversation_id, data.last_message_seq_num)) {
                 // Update the participants of the opened conversation for this socket
                 socket.openedConversation.participants = await getParticipantsOfConversation(conversation_id);
-                socket.openedConversation.id = conversation_id;
-                // deleting the current user from the participants list as we don't need to send typing indicator to the user who opened the conversation
+                setOpenedConversation(socket, conversation_id);                // deleting the current user from the participants list as we don't need to send typing indicator to the user who opened the conversation
                 socket.openedConversation.participants = socket.openedConversation.participants.filter(user_id => user_id !== socket.session.user_id);
                 const participants = socket.openedConversation.participants;
                 const presence = participants.length === 1 ? await getPresence(participants[0]) : null;
@@ -194,10 +193,7 @@ export async function conversationOpenOrExit(socket, data) {
                 }
             }
         }
-        // Add logic to handle exiting the conversation
-        socket.openedConversation.id = -1;
-        socket.openedConversation.participants = [];
-        socket.isTyping = false; // Reset typing status when exiting the conversation
+        clearOpenedConversation(socket); // also resets participants and typing status
         return { exited: true, message: 'Exited conversation', conversation_id };
     }
 }

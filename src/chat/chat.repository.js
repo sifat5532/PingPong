@@ -3,7 +3,7 @@ import { pool } from "../db/pool.js";
 export async function IsUserMemberOfConversation(user_id, conversation_id) {
     const rows = await pool.query(
         `SELECT 1 FROM conversation_members
-         WHERE user_id = $1 AND conversation_id = $2`,
+         WHERE user_id = $1 AND conversation_id = $2 AND left_at IS NULL`,
         [user_id, conversation_id]
     );
     return rows.rowCount > 0;
@@ -25,7 +25,7 @@ export async function IsLastMessageSeqCorrect(user_id, conversation_id, last_mes
 export async function getParticipantsOfConversation(conversation_id) {
     const { rows } = await pool.query(
         `SELECT user_id FROM conversation_members
-         WHERE conversation_id = $1`,
+         WHERE conversation_id = $1 AND left_at IS NULL`,
         [conversation_id]
     );
     return rows.map(row => row.user_id);
