@@ -136,7 +136,7 @@ export async function deleteGroup(db, { conversation_id }) {
     return rowCount > 0;
 }
 
-export async function getDevicesOfMembers(db, { user_ids }) {   
+export async function getDevicesOfMembers(db, { user_ids }) {
     const { rows } = await db.query(
         `SELECT d.user_id, d.device_id, d.device_name, d.platform, d.public_key
          FROM devices d
@@ -144,4 +144,13 @@ export async function getDevicesOfMembers(db, { user_ids }) {
         [user_ids]
     );
     return rows;
- }
+}
+
+export async function setGroupPicture(db, { conversation_id, picture_url }) {
+    const { rowCount } = await db.query(
+        `UPDATE conversations SET picture_url = $2, updated_at = now()
+         WHERE id = $1 AND type = 'group'`,
+        [conversation_id, picture_url]
+    );
+    return rowCount > 0;
+}

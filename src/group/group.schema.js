@@ -16,3 +16,7 @@ export const memberActionSchema = z.object({
     conversation_id: id,
     user_id: id,
 });
+
+export const groupPictureParamsSchema = z.object({
+    conversationId: z.coerce.number().int().positive(),
+});

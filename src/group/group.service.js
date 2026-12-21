@@ -1,38 +1,44 @@
+import sharp from 'sharp';
+import fs from 'fs';
+import path from 'path';
 import { pool, withTransaction } from '../db/pool.js';
 import { AppError, NotFoundError, AuthorizationError } from '../errors/AppError.js';
 import { getSocketsByUserId, getSocketsOfConversation, clearOpenedConversation } from '../ws/connection.manager.js';
 import { sendConvoParticipantsInfo } from '../chat/chat.service.js';
-import { sendPushToDevices }  from "../firebase/firebase.service.js";
+import { sendPushToDevices } from "../firebase/firebase.service.js";
 import * as groupRepo from './group.repository.js';
+
+const GROUP_PIC_DIR = 'uploads/groupPic';
+const EXT_BY_MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+fs.mkdirSync(GROUP_PIC_DIR, { recursive: true });
 
 /* ---------- helpers ---------- */
 
 async function notifyUsers(user_ids, event, data, exceptSocket = null) {
-    try{
-    const msg = JSON.stringify({ type: 'trigger', event, data });
-    const devices = await groupRepo.getDevicesOfMembers(pool, { user_ids });
-    const pending = new Map(devices.map((d) => [d.device_id, d]));
-    if(exceptSocket) pending.delete(exceptSocket.session.device_id);
-    for (const id of new Set(user_ids)) {
-        getSocketsByUserId(id)?.forEach((s) => {
-            if (s.readyState === 1 && s !== exceptSocket) 
-                { 
+    try {
+        const msg = JSON.stringify({ type: 'trigger', event, data });
+        const devices = await groupRepo.getDevicesOfMembers(pool, { user_ids });
+        const pending = new Map(devices.map((d) => [d.device_id, d]));
+        if (exceptSocket) pending.delete(exceptSocket.session.device_id);
+        for (const id of new Set(user_ids)) {
+            getSocketsByUserId(id)?.forEach((s) => {
+                if (s.readyState === 1 && s !== exceptSocket) {
                     s.send(msg);
                     pending.delete(s.session.device_id);
                 }
-        }
-           
-    
-    );
+            }
 
+
+            );
+
+        }
+        if (pending.size === 0) return;
+        sendPushToDevices([...pending.keys()],
+            { type: event, conversation_id: String(data.conversation_id) });
     }
-    if(pending.size === 0) return;
-    sendPushToDevices([...pending.keys()],
-    { type: 'trigger'  , event, conversation_id :  String(data.conversation_id) });
-}
-catch(err){
-    console.error("Error notifying users:", err);
-}
+    catch (err) {
+        console.error("Error notifying users:", err);
+    }
 }
 
 
@@ -79,7 +85,7 @@ export async function addMembers(socket, { conversation_id, user_ids }) {
     const ids = [...new Set(user_ids)].filter((id) => id !== requester_id);
     if (ids.length === 0) throw new AppError(400, 'No valid users to add');
 
-    const { group, added, members , addedDevices, devices } = await withTransaction(async (db) => {
+    const { group, added, members, addedDevices, devices } = await withTransaction(async (db) => {
         const group = await requireGroup(db, conversation_id);
         await requireActiveMember(db, conversation_id, requester_id);
 
@@ -92,8 +98,8 @@ export async function addMembers(socket, { conversation_id, user_ids }) {
         const added = await groupRepo.addMembers(db, { conversation_id, user_ids: ids });
         const addedDevices = await groupRepo.getDevicesOfMembers(db, { user_ids: added });
         const members = await groupRepo.getActiveMemberIds(db, { conversation_id });
-        const devices = await groupRepo.getDevicesOfMembers(db, {  user_ids: members });
-        return { group , added, members , addedDevices, devices };
+        const devices = await groupRepo.getDevicesOfMembers(db, { user_ids: members });
+        return { group, added, members, addedDevices, devices };
     });
 
     if (added.length > 0) {
@@ -114,7 +120,7 @@ export async function addMembers(socket, { conversation_id, user_ids }) {
         notifyUsers(added, 'group:members_list', {
             conversation_id,
             members: members,
-            devices : devices
+            devices: devices
         }, socket
         );
     }
@@ -261,4 +267,58 @@ export async function kickMember(socket, { conversation_id, user_id }) {
     }, socket);
 
     return { kicked: true, conversation_id, user_id };
+}
+
+/* ---------- group picture (any active member) ---------- */
+
+export async function updateGroupPicture({ user_id, conversation_id, file }) {
+    if (!file) throw new AppError(400, 'No file uploaded');
+    const ext = EXT_BY_MIME[file.mimetype];
+    if (!ext) throw new AppError(400, 'Only JPEG, PNG, and WEBP images are allowed');
+
+    const group = await groupRepo.getGroup(pool, { conversation_id });
+    if (!group) throw new NotFoundError('Group');
+    await requireActiveMember(pool, conversation_id, user_id);
+
+    // 5.jpg / 5.png / 5.webp
+    const filename = `${conversation_id}.${ext}`;
+    try {
+        await sharp(file.buffer)
+            .rotate()
+            .resize(512, 512, { fit: 'cover' })
+            .toFormat(ext === 'jpg' ? 'jpeg' : ext, { quality: 80 })
+            .toFile(path.join(GROUP_PIC_DIR, filename));
+    } catch (err) {
+        console.error('Group picture processing failed:', err);
+        throw new AppError(500, 'Error processing the image');
+    }
+
+    // the file name never changes, so ?v= lets the app cache see that it is a new picture
+    const picture_url = `${filename}?v=${Date.now()}`;
+    await groupRepo.setGroupPicture(pool, { conversation_id, picture_url });
+
+    // an older picture of this group with another extension must not stay on the disk
+    for (const other of Object.values(EXT_BY_MIME)) {
+        if (other === ext) continue;
+        await fs.promises
+            .unlink(path.join(GROUP_PIC_DIR, `${conversation_id}.${other}`))
+            .catch((e) => { if (e.code !== 'ENOENT') console.error('Old group picture delete failed:', e); });
+    }
+
+    // silent: websocket only (no push notification, nothing about who changed it)
+    try {
+        const members = await groupRepo.getActiveMemberIds(pool, { conversation_id });
+        const msg = JSON.stringify({
+            type: 'trigger',
+            event: 'group:picture_changed',
+            data: { conversation_id, picture_url },
+        });
+        for (const id of members) {
+            getSocketsByUserId(id)?.forEach((s) => { if (s.readyState === 1) s.send(msg); });
+        }
+    } catch (err) {
+        console.error('Group picture notify failed:', err);
+    }
+
+    return { conversation_id, picture_url };
 }
