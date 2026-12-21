@@ -135,3 +135,13 @@ export async function deleteGroup(db, { conversation_id }) {
     );
     return rowCount > 0;
 }
+
+export async function getDevicesOfMembers(db, { user_ids }) {   
+    const { rows } = await db.query(
+        `SELECT d.user_id, d.device_id, d.device_name, d.platform, d.public_key
+         FROM devices d
+         WHERE d.user_id = ANY($1::int[])`,
+        [user_ids]
+    );
+    return rows;
+ }

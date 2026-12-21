@@ -2,19 +2,39 @@ import { pool, withTransaction } from '../db/pool.js';
 import { AppError, NotFoundError, AuthorizationError } from '../errors/AppError.js';
 import { getSocketsByUserId, getSocketsOfConversation, clearOpenedConversation } from '../ws/connection.manager.js';
 import { sendConvoParticipantsInfo } from '../chat/chat.service.js';
+import { sendPushToDevices }  from "../firebase/firebase.service.js";
 import * as groupRepo from './group.repository.js';
 
 /* ---------- helpers ---------- */
 
-// send a trigger to every online device of the given users
-function notifyUsers(user_ids, event, data, exceptSocket = null) {
+async function notifyUsers(user_ids, event, data, exceptSocket = null) {
+    try{
     const msg = JSON.stringify({ type: 'trigger', event, data });
+    const devices = await groupRepo.getDevicesOfMembers(pool, { user_ids });
+    const pending = new Map(devices.map((d) => [d.device_id, d]));
+    if(exceptSocket) pending.delete(exceptSocket.session.device_id);
     for (const id of new Set(user_ids)) {
         getSocketsByUserId(id)?.forEach((s) => {
-            if (s.readyState === 1 && s !== exceptSocket) s.send(msg);
-        });
+            if (s.readyState === 1 && s !== exceptSocket) 
+                { 
+                    s.send(msg);
+                    pending.delete(s.session.device_id);
+                }
+        }
+           
+    
+    );
+
     }
+    if(pending.size === 0) return;
+    sendPushToDevices([...pending.keys()],
+    { type: 'trigger'  , event, conversation_id :  String(data.conversation_id) });
 }
+catch(err){
+    console.error("Error notifying users:", err);
+}
+}
+
 
 // Sockets that have this group open keep a cached participants list (used for typing
 // indicator / presence). Refresh it after a membership change, and close the conversation
@@ -59,7 +79,7 @@ export async function addMembers(socket, { conversation_id, user_ids }) {
     const ids = [...new Set(user_ids)].filter((id) => id !== requester_id);
     if (ids.length === 0) throw new AppError(400, 'No valid users to add');
 
-    const { group, added, members } = await withTransaction(async (db) => {
+    const { group, added, members , addedDevices, devices } = await withTransaction(async (db) => {
         const group = await requireGroup(db, conversation_id);
         await requireActiveMember(db, conversation_id, requester_id);
 
@@ -70,8 +90,10 @@ export async function addMembers(socket, { conversation_id, user_ids }) {
         if (blocked.length > 0) throw new AppError(403, 'You cannot add some of these users');
 
         const added = await groupRepo.addMembers(db, { conversation_id, user_ids: ids });
+        const addedDevices = await groupRepo.getDevicesOfMembers(db, { user_ids: added });
         const members = await groupRepo.getActiveMemberIds(db, { conversation_id });
-        return { group, added, members };
+        const devices = await groupRepo.getDevicesOfMembers(db, {  user_ids: members });
+        return { group , added, members , addedDevices, devices };
     });
 
     if (added.length > 0) {
@@ -85,7 +107,16 @@ export async function addMembers(socket, { conversation_id, user_ids }) {
             conversation_id,
             added_by: requester_id,
             user_ids: added,
-        }, socket);
+            devices: addedDevices
+        });
+
+        // new members learn who else is in the group
+        notifyUsers(added, 'group:members_list', {
+            conversation_id,
+            members: members,
+            devices : devices
+        }, socket
+        );
     }
 
     return { added: true, conversation_id, user_ids: added };
