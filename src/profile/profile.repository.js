@@ -14,7 +14,7 @@ export async function getUserProfilePicture(userId) {
     return rows[0]?.profile_pic_url || null;
 }
 export async function getUserById(userId) {
-    const query = 'SELECT id, username, name, email , bio , profile_pic_url FROM users WHERE id = $1';
+    const query = 'SELECT id, username, name , bio , profile_pic_url FROM users WHERE id = $1';
     const values = [userId];
     const { rows } = await pool.query(query, values);
     return rows[0] || null;
