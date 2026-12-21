@@ -26,11 +26,13 @@ export async function lockUser(db, { user_id }) {
 }
 
 export async function revokeDevicesByFcmToken(db, { fcm_token }) {
-    await db.query(
+    const { rows } =await db.query(
         `UPDATE devices SET revoked_at = now(), fcm_token = NULL
-         WHERE fcm_token = $1 AND revoked_at IS NULL`,
+         WHERE fcm_token = $1 AND revoked_at IS NULL
+         RETURNING id, user_id, device_name , public_key , platform`,
         [fcm_token]
     );
+    return rows;
 }
 
 export async function countLoggedInDevicesByUserId(db, { user_id }) {
@@ -74,13 +76,14 @@ export async function findRefreshTokenByHash(db, { token_hash }) {
 }
 
 export async function revokeDeviceById(db, { device_id }) {
-    const { rowCount } = await db.query(
+    const { rows } = await db.query(
         `UPDATE devices
          SET revoked_at = now(), fcm_token = NULL
-         WHERE id = $1 AND revoked_at IS NULL`,
+         WHERE id = $1 AND revoked_at IS NULL
+         RETURNING id, user_id, device_name , public_key , platform`,
         [device_id]
     );
-    return rowCount > 0;
+        return rows[0] ?? null;
 }
 
 export async function markRefreshTokenAsUsed(db, { token_hash, used_at }) {
