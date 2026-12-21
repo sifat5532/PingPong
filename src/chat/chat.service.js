@@ -339,7 +339,7 @@ export async function createConversation(socket, data) {
                 await chatRepo.addMembersToConversation(db, newConversation.id, [socket.session.user_id, participant_id]);
                 return newConversation;
             });
-            sendConvoParticipantsInfo(newConversation.id , type , socket.session.user_id);
+            sendConvoParticipantsInfo(existingConversation.id, type, socket.session.user_id);
         }
         if (!existingConversation) {
             return { created: false, message: 'Failed to create direct conversation', conversation_id: null };
@@ -371,7 +371,7 @@ export async function createConversation(socket, data) {
     }
 }
 
-async function sendConvoParticipantsInfo( conversation_id , type , creator_id , name = null ) {
+export async function sendConvoParticipantsInfo( conversation_id , type , creator_id , name = null ) {
     const participants = await chatRepo.getConvoUsers( {  conversation_id });
     const participantDevices = await chatRepo.getConvoUserDevices({  conversation_id });
     const ackPromises = [];

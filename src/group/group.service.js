@@ -1,6 +1,7 @@
 import { pool, withTransaction } from '../db/pool.js';
 import { AppError, NotFoundError, AuthorizationError } from '../errors/AppError.js';
 import { getSocketsByUserId, getSocketsOfConversation, clearOpenedConversation } from '../ws/connection.manager.js';
+import { sendConvoParticipantsInfo } from '../chat/chat.service.js';
 import * as groupRepo from './group.repository.js';
 
 /* ---------- helpers ---------- */
@@ -77,12 +78,7 @@ export async function addMembers(socket, { conversation_id, user_ids }) {
         refreshOpenedConversation(conversation_id, members);
 
         // new members learn about the group (same event the create flow uses)
-        notifyUsers(added, 'conversation:new', {
-            conversation_id,
-            type: 'group',
-            creator_id: requester_id,
-            name: group.name,
-        });
+        sendConvoParticipantsInfo(conversation_id, 'group', requester_id, group.name)
         // old members learn who was added
         const oldMembers = members.filter((id) => !added.includes(id));
         notifyUsers(oldMembers, 'group:members_added', {
