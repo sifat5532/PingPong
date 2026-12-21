@@ -138,9 +138,9 @@ export async function deleteGroup(db, { conversation_id }) {
 
 export async function getDevicesOfMembers(db, { user_ids }) {
     const { rows } = await db.query(
-        `SELECT d.user_id, d.device_id, d.device_name, d.platform, d.public_key
+        `SELECT d.user_id, d.id AS device_id, d.device_name, d.platform, d.public_key
          FROM devices d
-         WHERE d.user_id = ANY($1::int[])`,
+         WHERE d.user_id = ANY($1::int[]) AND d.revoked_at IS NULL`,
         [user_ids]
     );
     return rows;

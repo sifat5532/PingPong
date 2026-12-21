@@ -3,8 +3,10 @@ import fs from 'fs';
 import path from 'path';
 import { pool, withTransaction } from '../db/pool.js';
 import { AppError, NotFoundError, AuthorizationError } from '../errors/AppError.js';
-import { getSocketsByUserId, getSocketsOfConversation, clearOpenedConversation } from '../ws/connection.manager.js';
+import { getSocketsByUserId, getSocketByDeviceId, getSocketsOfConversation, clearOpenedConversation } from '../ws/connection.manager.js';
+import { sendWithAck } from '../ws/ack.js';
 import { sendConvoParticipantsInfo } from '../chat/chat.service.js';
+import * as chatRepo from '../chat/chat.repository.js';
 import { sendPushToDevices } from "../firebase/firebase.service.js";
 import * as groupRepo from './group.repository.js';
 
@@ -14,30 +16,37 @@ fs.mkdirSync(GROUP_PIC_DIR, { recursive: true });
 
 /* ---------- helpers ---------- */
 
-async function notifyUsers(user_ids, event, data, exceptSocket = null) {
+// Small group events (group:admin_changed, group:removed, group:member_removed, group:deleted).
+// Works like sendConvoParticipantsInfo: every ACTIVE device of the conversation members gets the trigger
+// WITH ack. No socket, or no ack in time -> FCM push to that device.
+// `data` is small and flat (no arrays); conversation_id is added to it here.
+// `user_ids` (optional) = send to the devices of these users instead of the current members. It is needed when
+// the people are not (or no longer) members: the one who left / was kicked, or a group that was just deleted.
+async function notifyUsers(event, conversation_id, data = {}, user_ids = null) {
     try {
-        const msg = JSON.stringify({ type: 'trigger', event, data });
-        const devices = await groupRepo.getDevicesOfMembers(pool, { user_ids });
-        const pending = new Map(devices.map((d) => [d.device_id, d]));
-        if (exceptSocket) pending.delete(exceptSocket.session.device_id);
-        for (const id of new Set(user_ids)) {
-            getSocketsByUserId(id)?.forEach((s) => {
-                if (s.readyState === 1 && s !== exceptSocket) {
-                    s.send(msg);
-                    pending.delete(s.session.device_id);
-                }
-            }
+        const payload = { conversation_id, ...data };
 
-
-            );
-
+        // FCM data is flat strings and null would become the text "null", so null / undefined keys are left out
+        const pushData = { type: event };
+        for (const [key, value] of Object.entries(payload)) {
+            if (value !== null && value !== undefined) pushData[key] = value;
         }
-        if (pending.size === 0) return;
-        sendPushToDevices([...pending.keys()],
-            { type: event, conversation_id: String(data.conversation_id) });
-    }
-    catch (err) {
-        console.error("Error notifying users:", err);
+
+        const devices = user_ids
+            ? await groupRepo.getDevicesOfMembers(pool, { user_ids })
+            : await chatRepo.getConvoUserDevices({ conversation_id });
+
+        await Promise.all(devices.map(async (device) => {
+            const socket = getSocketByDeviceId(device.device_id);
+            if (socket && socket.readyState === 1) {
+                const ok = await sendWithAck(socket, event, payload);
+                if (ok) return;
+            }
+            // device has no socket, or it did not ack: push notification
+            await sendPushToDevices([device.device_id], pushData);
+        }));
+    } catch (err) {
+        console.error('Error notifying users:', err);
     }
 }
 
@@ -133,12 +142,11 @@ export async function makeAdmin(socket, { conversation_id, user_id }) {
 
     if (!changed) return { updated: false, message: 'User is already an admin', conversation_id, user_id };
 
-    notifyUsers(members, 'group:admin_changed', {
-        conversation_id,
+    notifyUsers('group:admin_changed', conversation_id, {
         user_id,
         role: 'admin',
         by: requester_id,
-    }, socket);
+    });
 
     return { updated: true, conversation_id, user_id, role: 'admin' };
 }
@@ -179,10 +187,9 @@ export async function leaveGroup(socket, { conversation_id }) {
     refreshOpenedConversation(conversation_id, result.remaining);
 
     // my other devices must close the group too
-    notifyUsers([user_id], 'group:removed', { conversation_id, reason: 'left' }, socket);
+    notifyUsers('group:removed', conversation_id, { reason: 'left' }, [user_id]);
     // everybody else sees who left (and who is the new admin, if it changed)
-    notifyUsers(result.remaining, 'group:member_removed', {
-        conversation_id,
+    notifyUsers('group:member_removed', conversation_id, {
         user_id,
         reason: 'left',
         new_admin_id: result.new_admin_id,
@@ -206,7 +213,8 @@ export async function deleteGroup(socket, { conversation_id }) {
     });
 
     refreshOpenedConversation(conversation_id, []); // closes it for everyone
-    notifyUsers(memberIds, 'group:deleted', { conversation_id, by: requester_id }, socket);
+    // the group (and its members) is already gone from the database, so the old member ids are given
+    notifyUsers('group:deleted', conversation_id, { by: requester_id }, memberIds);
 
     return { deleted: true, conversation_id };
 }
@@ -243,13 +251,12 @@ export async function kickMember(socket, { conversation_id, user_id }) {
 
     refreshOpenedConversation(conversation_id, remaining); // closes it for the kicked user
 
-    notifyUsers([user_id], 'group:removed', { conversation_id, reason: 'kicked' });
-    notifyUsers(remaining, 'group:member_removed', {
-        conversation_id,
+    notifyUsers('group:removed', conversation_id, { reason: 'kicked' }, [user_id]);
+    notifyUsers('group:member_removed', conversation_id, {
         user_id,
         reason: 'kicked',
         by: requester_id,
-    }, socket);
+    });
 
     return { kicked: true, conversation_id, user_id };
 }
