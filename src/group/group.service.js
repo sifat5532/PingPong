@@ -105,24 +105,9 @@ export async function addMembers(socket, { conversation_id, user_ids }) {
     if (added.length > 0) {
         refreshOpenedConversation(conversation_id, members);
 
-        // new members learn about the group (same event the create flow uses)
+        // notify all
         sendConvoParticipantsInfo(conversation_id, 'group', requester_id, group.name)
-        // old members learn who was added
-        const oldMembers = members.filter((id) => !added.includes(id));
-        notifyUsers(oldMembers, 'group:members_added', {
-            conversation_id,
-            added_by: requester_id,
-            user_ids: added,
-            devices: addedDevices
-        });
 
-        // new members learn who else is in the group
-        notifyUsers(added, 'group:members_list', {
-            conversation_id,
-            members: members,
-            devices: devices
-        }, socket
-        );
     }
 
     return { added: true, conversation_id, user_ids: added };
