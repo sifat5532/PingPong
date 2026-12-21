@@ -107,20 +107,21 @@ export async function findActiveDevice({ device_id, user_id }) {
 
 export async function getUserConvo({user_id}){
   const { rows } = await pool.query(
-    `SELECT  c.id AS conversation_id , c.type , c.direct_key , c.name , c.picture_url , c.created_by , c.created_at
+    `SELECT  c.id AS conversation_id , c.type , 
+    c.direct_key , c.name , c.picture_url , c.created_by , c.created_at
     FROM conversations c 
     JOIN conversation_members cm ON cm.conversation_id = c.id   
-    WHERE cm.user_id = $1 AND cm.left_at IS null ` ,
+    WHERE cm.user_id = $1 AND cm.left_at IS null` ,
     [user_id]
   );
   return rows ? rows : [];
 }
 export async function getUserConvoMembers({user_id}){
   const { rows } = await pool.query(
-    `SELECT cm.conversation_id, cm.user_id, cm.role, cm.joined_at
+    `SELECT cm.conversation_id, cm.user_id, cm.role, cm.joined_at , cm.left_at
      FROM conversation_members cm
     JOIN conversation_members me ON me.conversation_id = cm.conversation_id
-    WHERE me.user_id = $1 AND cm.user_id <> $1 AND cm.left_at IS null AND me.left_at IS null ` ,
+    WHERE me.user_id = $1  AND cm.left_at IS null AND me.left_at IS null ` ,
     [user_id]
   );
   return rows ;
@@ -130,7 +131,7 @@ export async function getUserConvoMembers({user_id}){
 export async function getUserConvoParticipants({user_id}){
   const { rows } = await pool.query(
     `SELECT DISTINCT u.id AS user_id , u.email , u.username , 
-    u.name , u.profile_pic_url 
+    u.name , u.bio , u.profile_pic_url 
     FROM users u
     JOIN conversation_members cm ON u.id = cm.user_id 
     JOIN conversation_members me ON me.conversation_id = cm.conversation_id

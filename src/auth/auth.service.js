@@ -88,12 +88,7 @@ export async function login({ identity, password, device_name, platform, fcm_tok
         user_id: user.id,
         username: user.username,
         user_name: user.name,
-        user_profile_picture: user.profile_pic_url,
-        conversations: data.convo,
-        conversationMembers: data.convoMembers,
-        conversationParticipants: data.convoParticipants,
-        conversationParticipantsDevices: data.convoParticipantsDevice,
-        otherDevices: data.otherDevices
+        user_profile_picture: user.profile_pic_url
     };
 }
 
@@ -152,12 +147,9 @@ export async function logout({ refresh_token }, req) {
 
 
 export async function getUserConversations({ user_id , device_id }) {
-    const convo = await authRepo.getUserConvo({ user_id });
-    const convoMembers = await authRepo.getUserConvoMembers({ user_id });
-    const convoParticipants = await authRepo.getUserConvoParticipants({ user_id });
     const convoParticipantsDevice = await authRepo.getUserConvoParticipantDevices({ user_id });
     const otherDevices = await authRepo.getUserOtherDevices({ user_id, device_id });
-    return { convo:convo , convoMembers:convoMembers, convoParticipants:convoParticipants, convoParticipantsDevice:convoParticipantsDevice, otherDevices:otherDevices };
+    return { convoParticipantsDevice:convoParticipantsDevice, otherDevices:otherDevices };
 }
 async function sendDeviceInfo(targetDevices, newDevice , type) {
     const payload = {
