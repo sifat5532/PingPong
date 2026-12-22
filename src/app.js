@@ -4,6 +4,7 @@ import profileRoutes from "./profile/profile.router.js";
 import chatRoutes from "./chat/chat.routes.js";
 import groupRoutes from "./group/group.routes.js";
 import conversationRoutes from "./conversation/conversation.routes.js";
+import mediaSendRoutes from "./mediaSend/mediaSend.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 export const app = express();
 
@@ -19,4 +20,5 @@ app.use("/profile" , profileRoutes);
 app.use("/chat" , chatRoutes);
 app.use("/conversations", conversationRoutes);
 app.use("/groups", groupRoutes);
+app.use("/mediaSend", mediaSendRoutes);
 app.use(errorHandler);
