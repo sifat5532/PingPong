@@ -1,7 +1,9 @@
 import { AppError } from '../errors/AppError.js';
 import fs from 'fs';
+import path from 'path';
 import * as mediaRepo from './mediaSend.repository.js';
 import { MEDIA_DIR } from './mediaSend.middleware.js';      
+import { notifyUsers }   from '../group/group.service.js';
 export async function insertMedia({files , conversation_id , uploader_id}){
     if(!files?.length) throw new AppError(400 , 'No media files provided');
     try{
@@ -9,7 +11,6 @@ export async function insertMedia({files , conversation_id , uploader_id}){
       }  
     catch (error)
     {     await Promise.all(files.map(f => fs.promises.unlink(f.path).catch(()=>{})));
-    console.error('Error inserting media:', error);
             throw new AppError(500 , 'Failed to insert media');}
     
 }
@@ -28,3 +29,36 @@ export async function getMediaById({res , user_id , media_id}){
     
     );
 }
+
+
+export async function deleteMediaById({ user_id , media_ids}){
+    const media = await mediaRepo.deleteMediaById(user_id , media_ids);
+
+    if(!media || media.length === 0) throw new AppError(404 , 'Media not found');
+    try{
+        for (const { id } of media) {
+            await fs.promises.unlink(path.join(MEDIA_DIR, id));
+        }
+    notifyUsers('media:deleted', media[0].conversation_id, {
+       media_ids: media.map(m => m.id) ,
+       removed_by: user_id
+    });
+
+    } catch (error) {
+        throw new AppError(500 , 'Failed to delete media files');
+    }
+     
+    }
+async function deleteExpiredMedia() {
+  const  rows = await mediaRepo.getExpiredMedia();
+  for (const { id } of rows) {
+    try {
+      await fs.promises.unlink(path.join(MEDIA_DIR, id));
+    } catch (err) {
+      if (err.code !== 'ENOENT') { console.error(err); continue; } // retry next time
+    }
+    await mediaRepo.deleteExpiredMediaById(id);
+  }
+}
+
+setInterval(() => deleteExpiredMedia().catch(console.error), 60 );

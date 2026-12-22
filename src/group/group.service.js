@@ -22,7 +22,7 @@ fs.mkdirSync(GROUP_PIC_DIR, { recursive: true });
 // `data` is small and flat (no arrays); conversation_id is added to it here.
 // `user_ids` (optional) = send to the devices of these users instead of the current members. It is needed when
 // the people are not (or no longer) members: the one who left / was kicked, or a group that was just deleted.
-async function notifyUsers(event, conversation_id, data = {}, user_ids = null) {
+export async function notifyUsers(event, conversation_id, data = {}, user_ids = null) {
     try {
         const payload = { conversation_id, ...data };
 

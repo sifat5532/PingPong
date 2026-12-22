@@ -32,3 +32,28 @@ export async function getMediaById(user_id , media_id ){
     );
     return rows[0];
 }
+
+export async function deleteMediaById(user_id , media_ids ){
+    const { rows } = await pool.query(
+        `DELETE FROM media_blobs 
+        WHERE id = ANY($1::uuid[])  AND uploader_id = $2 
+        RETURNING id , conversation_id`,
+        [media_ids , user_id]
+    );
+    return rows;
+}
+
+export async function getExpiredMedia() {
+  const { rows } = await pool.query(
+    'SELECT id FROM media_blobs WHERE expires_at <= now()'
+  )
+return rows;
+}
+
+export async function deleteExpiredMediaById(media_id) {
+  const { rows } = await pool.query(
+    'DELETE FROM media_blobs WHERE id = $1 RETURNING id',
+    [media_id]
+  );
+  return rows[0];
+}
