@@ -15,9 +15,9 @@ app.use('/groupPic', express.static('uploads/groupPic'));
 app.get('/', (req, res) => {
     res.send('Hello, World!');
 });
-app.use("/auth" , authRoutes);
-app.use("/profile" , profileRoutes);
-app.use("/chat" , chatRoutes);
+app.use("/auth", authRoutes);
+app.use("/profile", profileRoutes);
+app.use("/chat", chatRoutes);
 app.use("/conversations", conversationRoutes);
 app.use("/groups", groupRoutes);
 app.use("/mediaSend", mediaSendRoutes);
