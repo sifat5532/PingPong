@@ -13,8 +13,7 @@ export async function sendMedia(req, res) {
 export async function getMediaById(req, res) {
   try{
     await service.getMediaById({ res , user_id: req.loggedInUser.user_id , media_id: req.validated.params.media_id });
-    res.status(200).json({ message: "Media retrieved successfully" });
-   
+
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message || "Failed to retrieve media" });
   }

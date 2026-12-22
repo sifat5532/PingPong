@@ -35,19 +35,20 @@ export async function deleteMediaById({ user_id , media_ids}){
     const media = await mediaRepo.deleteMediaById(user_id , media_ids);
 
     if(!media || media.length === 0) throw new AppError(404 , 'Media not found');
-    try{
+    
         for (const { id } of media) {
+            try{
             await fs.promises.unlink(path.join(MEDIA_DIR, id));
+        } catch (error) {
+            console.error('Error deleting media file:', error);
         }
+    }
     notifyUsers('media:deleted', media[0].conversation_id, {
        media_ids: media.map(m => m.id) ,
        removed_by: user_id
     });
 
-    } catch (error) {
-        throw new AppError(500 , 'Failed to delete media files');
-    }
-     
+    
     }
 async function deleteExpiredMedia() {
   const  rows = await mediaRepo.getExpiredMedia();
@@ -61,4 +62,4 @@ async function deleteExpiredMedia() {
   }
 }
 
-setInterval(() => deleteExpiredMedia().catch(console.error), 60 );
+setInterval(() => deleteExpiredMedia().catch(console.error), 60 * 60 * 1000); // every hour
