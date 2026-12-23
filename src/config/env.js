@@ -9,6 +9,8 @@ const envSchema = z.object({
     ACCESS_TOKEN_EXP_SECONDS: z.string(),
     REFRESH_TOKEN_EXP_SECONDS: z.string(),
     FIREBASE_SERVICE_ACCOUNT_PATH: z.string().optional(),
+    METERED_TURN_USERNAME: z.string().optional(),
+    METERED_TURN_CREDENTIAL: z.string().optional(),
     NODE_ENV: z.enum(['development', 'production', 'test']),
 });
 
