@@ -1,0 +1,1 @@
+ALTER TABLE history_transfer ADD COLUMN used_at TIMESTAMPTZ;

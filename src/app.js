@@ -5,6 +5,7 @@ import chatRoutes from "./chat/chat.routes.js";
 import groupRoutes from "./group/group.routes.js";
 import conversationRoutes from "./conversation/conversation.routes.js";
 import mediaSendRoutes from "./mediaSend/mediaSend.routes.js";
+import historyRoutes from "./history/history.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 export const app = express();
 
@@ -21,4 +22,5 @@ app.use("/chat", chatRoutes);
 app.use("/conversations", conversationRoutes);
 app.use("/groups", groupRoutes);
 app.use("/mediaSend", mediaSendRoutes);
+app.use("/history", historyRoutes);
 app.use(errorHandler);

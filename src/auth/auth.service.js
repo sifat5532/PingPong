@@ -201,6 +201,6 @@ async function notifyDeviceChange(device, type, data) {
     await sendDeviceInfo([...targets.values()], device, type);
 }
 
-const notifyLater = (device, type, data) =>
+export const notifyLater = (device, type, data) =>
     notifyDeviceChange(device, type, data)
         .catch((err) => console.error(`${type} notify failed:`, err));
