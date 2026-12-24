@@ -22,13 +22,13 @@ const hashCode = (code) => crypto.createHash('sha256').update(code).digest('hex'
 const generateTransferCode = () => crypto.randomBytes(48).toString('hex');
 
 export async function getTransferCode(userId, deviceId) {
-    const existingCodeInfo = await historyRepo.getTransferCodeByUserId(userId);
+    const existingCodeInfo = await historyRepo.getTransferCodeByUserId(userId, deviceId);
     if (existingCodeInfo && existingCodeInfo.created_at.getTime() + GAP_BETWEEN_CODES_IN_MINS * 60 * 1000 > Date.now()) {
         throw new AppError(400, `Transfer code already exists and it was created less than ${GAP_BETWEEN_CODES_IN_MINS} minutes ago. Please wait before requesting a new code.`);
     }
     // delete existing code if it exists
     if (existingCodeInfo) {
-        await historyRepo.deleteTransferCodeByUserId(userId);
+        await historyRepo.deleteTransferCodeByUserId(existingCodeInfo.id);
     }
     const transferCode = generateTransferCode();
     const expiresAt = new Date(Date.now() + EXPIRY_TIME_IN_MINS * 60 * 1000);

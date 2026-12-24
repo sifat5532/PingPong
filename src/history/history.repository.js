@@ -1,21 +1,23 @@
 import { pool } from "../db/pool.js";
 
-export async function getTransferCodeByUserId(userId) {
+export async function getTransferCodeByUserId(userId, deviceId) {
     const query = `
-        SELECT user_id, device_id, expires_at, created_at
+        SELECT id, user_id, device_id, expires_at, created_at
         FROM history_transfer
-        WHERE user_id = $1
+        WHERE user_id = $1 AND device_id = $2
+        ORDER BY id DESC
+        LIMIT 1
     `;
-    const result = await pool.query(query, [userId]);
+    const result = await pool.query(query, [userId, deviceId]);
     return result.rows[0];
 }
 
-export async function deleteTransferCodeByUserId(userId) {
+export async function deleteTransferCodeByUserId(id) {
     const query = `
         DELETE FROM history_transfer
-        WHERE user_id = $1
+        WHERE id = $1
     `;
-    await pool.query(query, [userId]);
+    await pool.query(query, [id]);
 }
 
 export async function insertTransferCode({ userId, deviceId, hashedTransferCode, expiresAt, createdAt }) {
